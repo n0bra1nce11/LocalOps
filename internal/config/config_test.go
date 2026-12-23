@@ -1,6 +1,7 @@
 package config
 
 import (
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -40,11 +41,20 @@ func TestRejectsUnsafeConfiguration(t *testing.T) {
 }
 
 func TestAcceptsLoopbackPortAndBoundedDurations(t *testing.T) {
-	cfg, err := Parse([]string{"-listen", "[::1]:8123", "-interval", "5s", "-retention", "48h"})
+	cfg, err := Parse([]string{"-listen", "[::1]:8123", "-interval", "5s", "-retention", "48h", "-state-dir", filepath.Join(t.TempDir(), "state")})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if cfg.Listen != "[::1]:8123" || cfg.CollectionInterval != 5*time.Second || cfg.HistoryRetention != 48*time.Hour {
 		t.Fatalf("unexpected config: %+v", cfg)
+	}
+	if !filepath.IsAbs(cfg.StateDir) {
+		t.Fatal("state dir is not absolute")
+	}
+}
+
+func TestRejectsRelativeStateDirectory(t *testing.T) {
+	if _, err := Parse([]string{"-state-dir", "relative/path"}); err == nil {
+		t.Fatal("relative state directory accepted")
 	}
 }

@@ -10,9 +10,13 @@ Requires Go 1.26 and Node 20 or newer in the current workspace. No host service 
 
 ```sh
 go test ./...
-go run ./cmd/localops
+go build -o bin/localops ./cmd/localops
+read -rs LOCALOPS_PASS
+printf '%s\n' "$LOCALOPS_PASS" | bin/localops init
+unset LOCALOPS_PASS
+bin/localops
 ```
 
-The server defaults to `127.0.0.1:9876`. Authentication setup and frontend build instructions will follow their implementation. No external telemetry is planned.
+The server defaults to `127.0.0.1:9876`. `init` reads a passphrase from standard input and creates a mode-0600 credential file below the user state directory. It refuses an interactive terminal to avoid echoing the passphrase. The current API has a health endpoint and a password-protected system snapshot; no frontend exists yet. No external telemetry is planned.
 
 License and public release metadata remain to be selected before publication.

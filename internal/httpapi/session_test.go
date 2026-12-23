@@ -1,0 +1,142 @@
+package httpapi
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"localops/internal/auth"
+	"localops/internal/system"
+)
+
+func authenticatedHandler(t *testing.T) http.Handler {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "credential.json")
+	if err := auth.Create(path, "correct horse battery staple"); err != nil {
+		t.Fatal(err)
+	}
+	cred, err := auth.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return NewWithAuth("127.0.0.1:9876", auth.NewManager(cred), nil)
+}
+
+func TestSystemRouteRequiresSessionAndReturnsRealCollectorData(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "credential.json")
+	if err := auth.Create(path, "correct horse battery staple"); err != nil {
+		t.Fatal(err)
+	}
+	cred, err := auth.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	proc, etc := filepath.Join(root, "proc"), filepath.Join(root, "etc")
+	write := func(path, value string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(proc, "meminfo"), "MemTotal: 1024 kB\nMemAvailable: 256 kB\nCached: 128 kB\nSwapTotal: 512 kB\nSwapFree: 384 kB\n")
+	write(filepath.Join(proc, "uptime"), "123.5 12\n")
+	write(filepath.Join(proc, "loadavg"), "0.1 0.2 0.3 1/10 1\n")
+	write(filepath.Join(proc, "stat"), "cpu 100 0 100 800 0 0 0 0 0 0\n")
+	write(filepath.Join(proc, "sys/kernel/osrelease"), "6.1-test\n")
+	write(filepath.Join(etc, "os-release"), "PRETTY_NAME=Fixture Linux\n")
+	h := NewWithAuth("127.0.0.1:9876", auth.NewManager(cred), system.New(proc, etc))
+	if got := request(h, "GET", "/api/v1/system", "", "", nil, "").Code; got != 401 {
+		t.Fatalf("unauthenticated = %d", got)
+	}
+	login := request(h, "POST", "/api/v1/login", "http://127.0.0.1:9876", `{"password":"correct horse battery staple"}`, nil, "")
+	if login.Code != 200 {
+		t.Fatalf("login = %d", login.Code)
+	}
+	w := request(h, "GET", "/api/v1/system", "", "", login.Result().Cookies(), "")
+	if w.Code != 200 {
+		t.Fatalf("system = %d: %s", w.Code, w.Body.String())
+	}
+	var snapshot system.Snapshot
+	if err := json.Unmarshal(w.Body.Bytes(), &snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if snapshot.OS != "Fixture Linux" || snapshot.MemoryTotalBytes != 1048576 || snapshot.CPUPercent != nil {
+		t.Fatalf("snapshot = %+v", snapshot)
+	}
+}
+
+func request(h http.Handler, method, path, origin, body string, cookies []*http.Cookie, csrf string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, "http://127.0.0.1:9876"+path, bytes.NewBufferString(body))
+	if origin != "" {
+		r.Header.Set("Origin", origin)
+	}
+	if csrf != "" {
+		r.Header.Set("X-CSRF-Token", csrf)
+	}
+	for _, c := range cookies {
+		r.AddCookie(c)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+func TestSessionLoginAndLogoutRequireOriginAndCSRF(t *testing.T) {
+	h := authenticatedHandler(t)
+	password := `{"password":"correct horse battery staple"}`
+	if got := request(h, "GET", "/api/v1/session", "", "", nil, "").Code; got != 401 {
+		t.Fatalf("unauthenticated session = %d", got)
+	}
+	if got := request(h, "POST", "/api/v1/login", "", password, nil, "").Code; got != 403 {
+		t.Fatalf("missing origin = %d", got)
+	}
+	if got := request(h, "POST", "/api/v1/login", "http://evil.test", password, nil, "").Code; got != 403 {
+		t.Fatalf("hostile origin = %d", got)
+	}
+	if got := request(h, "POST", "/api/v1/login", "http://127.0.0.1:9876", `{"password":"wrong"}`, nil, "").Code; got != 401 {
+		t.Fatalf("wrong password = %d", got)
+	}
+	w := request(h, "POST", "/api/v1/login", "http://127.0.0.1:9876", password, nil, "")
+	if w.Code != 200 {
+		t.Fatalf("login status = %d: %s", w.Code, w.Body.String())
+	}
+	cookies := w.Result().Cookies()
+	if len(cookies) != 1 || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteStrictMode {
+		t.Fatalf("insecure cookies: %+v", cookies)
+	}
+	var result struct {
+		CSRF string `json:"csrf"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil || result.CSRF == "" {
+		t.Fatalf("missing csrf: %v", err)
+	}
+	if got := request(h, "GET", "/api/v1/session", "", "", cookies, "").Code; got != 200 {
+		t.Fatalf("session status = %d", got)
+	}
+	if got := request(h, "POST", "/api/v1/logout", "http://127.0.0.1:9876", "", cookies, "wrong").Code; got != 403 {
+		t.Fatalf("bad csrf = %d", got)
+	}
+	if got := request(h, "POST", "/api/v1/logout", "http://127.0.0.1:9876", "", cookies, result.CSRF).Code; got != 204 {
+		t.Fatalf("logout = %d", got)
+	}
+	if got := request(h, "GET", "/api/v1/session", "", "", cookies, "").Code; got != 401 {
+		t.Fatalf("revoked session = %d", got)
+	}
+}
+
+func TestLoginRejectsMalformedOrOversizedInput(t *testing.T) {
+	h := authenticatedHandler(t)
+	for _, body := range []string{`{`, `{"password":12}`, `{"password":"correct horse battery staple","extra":1}`, string(bytes.Repeat([]byte("a"), 4096))} {
+		if got := request(h, "POST", "/api/v1/login", "http://127.0.0.1:9876", body, nil, "").Code; got != 400 {
+			t.Errorf("body size %d: %d", len(body), got)
+		}
+	}
+}

@@ -6,7 +6,7 @@ All routes use `/api/v1`. JSON errors have `error.code` and `error.message`. Sen
 | --- | --- | --- |
 | `GET /api/v1/health` | minimal readiness `{"status":"ok"}`, no sensitive data | implemented |
 | `GET /api/v1/overview` | combined snapshot | planned |
-| `GET /api/v1/system` | host metrics | planned second increment |
+| `GET /api/v1/system` | procfs host snapshot; requires session cookie | implemented initial subset |
 | `GET /api/v1/ports` | local socket inventory | planned |
 | `GET /api/v1/processes` | process inventory | planned |
 | `GET /api/v1/docker/*` | Docker visibility | planned |
@@ -18,3 +18,5 @@ All routes use `/api/v1`. JSON errors have `error.code` and `error.message`. Sen
 | `GET /api/v1/events` | SSE snapshots | planned |
 
 Final response shapes and management routes will be documented when implemented and tested.
+
+Current auth routes: `POST /api/v1/login` accepts `{"password":"..."}` from the exact local Origin, returns `{"csrf":"..."}` and an HttpOnly SameSite=Strict session cookie. Five failed guesses block login for one minute. `GET /api/v1/session` returns the CSRF value for a valid cookie. `POST /api/v1/logout` requires the cookie, exact local Origin and `X-CSRF-Token`, then revokes the session. The session lasts at most eight hours. The system response includes timestamp, hostname, OS, kernel, uptime, CPU percentage (null on first sample), load averages, and memory/swap bytes. Other required system metrics remain pending.
