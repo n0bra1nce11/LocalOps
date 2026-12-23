@@ -1,0 +1,17 @@
+# Threat model
+
+Assets: process and container metadata, local service state, metrics, settings, authentication material, SQLite history, and management authority. Boundaries: browser ↔ loopback HTTP, API ↔ OS, API ↔ Docker socket, API ↔ systemd D-Bus, API ↔ SQLite/filesystem.
+
+| Threat | Control | Verification |
+| --- | --- | --- |
+| Malicious website calls loopback API | Exact Host/Origin checks, SameSite session, CSRF on writes, no permissive CORS | HTTP security tests |
+| Local user reads app state | 0700 directories, 0600 config/database, password hash only | permission tests |
+| Session theft/replay | HttpOnly cookie, Secure with HTTPS, expiry, CSRF binding, logout | auth tests |
+| Unsafe process termination | ownership, protected-target policy, identity/start-time recheck, confirmation | policy tests |
+| Docker socket grants broad authority | existing permissions only, exact operations/IDs, no raw API | adapter tests/review |
+| Privilege escalation through services | allowlist, non-protected units, existing D-Bus authorization, no shell | policy tests |
+| SQL injection or unbounded growth | parameterized statements, migrations, retention | database tests |
+| Sensitive data in logs/API | minimal responses, no environment/token capture, redaction, authenticated reads | disclosure tests |
+| Optional integration hangs/crashes | deadlines, recoverable errors, bounded workers | timeout tests |
+
+This is an initial model, not a completed security review. Residual risks include other local users with browser-profile access, privileged Docker group membership, and Linux permission differences by distribution.
