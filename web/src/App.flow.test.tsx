@@ -5,6 +5,22 @@ import App from './App';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
+it('requests container stats only after the user opens them',async()=>{
+  const id='0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+  let statsCalls=0;
+  vi.stubGlobal('fetch',vi.fn(async(input:string)=>{
+    if(input.endsWith('/session'))return new Response(JSON.stringify({csrf:'test-csrf'}),{status:200});
+    if(input.endsWith('/docker/stats?id='+id)){statsCalls++;return new Response(JSON.stringify({id,cpu_percent:12.5,memory_used_bytes:52428800,memory_limit_bytes:104857600,memory_percent:50}),{status:200});}
+    if(input.endsWith('/docker'))return new Response(JSON.stringify({timestamp:'2026-12-24T00:00:00Z',status:'available',running:1,containers:[{id,name:'web',image:'web:latest',created_at:'2026-12-24T00:00:00Z',state:'running',health:null,compose_project:'',ports:[]}],networks_status:'available',networks:[],volumes_status:'available',volumes:[]}),{status:200});
+    return new Response('',{status:503});
+  }));
+  render(<App/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Docker'}));
+  expect(statsCalls).toBe(0);
+  fireEvent.click(await screen.findByRole('button',{name:'View stats for web'}));
+  await waitFor(()=>expect(statsCalls).toBe(1));
+});
+
 it('submits a confirmed service action with session CSRF',async()=>{
   let called=false;
   vi.stubGlobal('fetch',vi.fn(async(input:string,init?:RequestInit)=>{

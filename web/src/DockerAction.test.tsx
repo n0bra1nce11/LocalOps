@@ -18,3 +18,12 @@ it('requires typed confirmation for an allowlisted container',async()=>{
   await waitFor(()=>expect(action).toHaveBeenCalledOnce());
   expect(action).toHaveBeenCalledWith({operation:'stop',id,expected_name:'web',expected_image:'web:latest',expected_created:'2026-12-24T00:00:00Z',confirmation:`STOP ${id}`});
 });
+
+it('loads actual container resource stats on demand',async()=>{
+  const readStats=vi.fn(async()=>({id,cpu_percent:12.5,memory_used_bytes:52428800,memory_limit_bytes:104857600,memory_percent:50}));
+  render(<DockerPanel snapshot={snapshot} onStats={readStats}/>);
+  fireEvent.click(screen.getByRole('button',{name:'View stats for web'}));
+  await waitFor(()=>expect(readStats).toHaveBeenCalledWith(id));
+  expect(await screen.findByText('12.5% CPU')).toBeTruthy();
+  expect(screen.getByText('50% memory')).toBeTruthy();
+});

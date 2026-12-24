@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 
 export type Container = { id:string; name:string; image:string; created_at:string; state:string; health:string|null; compose_project:string; ports:{container_port:number;host_port:number;host_ip:string;protocol:string}[] };
 export type DockerSnapshot = { timestamp:string; status:'available'|'unavailable'|'permission_denied'; containers:Container[]; running:number; networks_status:string; networks:{id:string;name:string;driver:string}[]; volumes_status:string; volumes:{name:string;driver:string}[] };
+export type DockerStats = {id:string;cpu_percent:number|null;memory_used_bytes:number;memory_limit_bytes:number;memory_percent:number|null};
 export type DockerActionRequest = {operation:'start'|'stop'|'restart';id:string;expected_name:string;expected_image:string;expected_created:string;confirmation:string};
 
 export function filterContainers(containers:Container[],query:string,state:string):Container[] {
@@ -9,7 +10,7 @@ export function filterContainers(containers:Container[],query:string,state:strin
   return containers.filter((item)=>(state==='all'||item.state===state)&&(!term||[item.name,item.image,item.compose_project,item.id].some((value)=>value.toLowerCase().includes(term))));
 }
 
-export default function DockerPanel({snapshot,allowedIDs=[],onAction}:{snapshot:DockerSnapshot;allowedIDs?:string[];onAction?:(request:DockerActionRequest)=>Promise<void>}) {
+export default function DockerPanel({snapshot,allowedIDs=[],onAction,onStats}:{snapshot:DockerSnapshot;allowedIDs?:string[];onAction?:(request:DockerActionRequest)=>Promise<void>;onStats?:(id:string)=>Promise<DockerStats>}) {
   const [query,setQuery]=useState('');
   const [state,setState]=useState('all');
   const [selected,setSelected]=useState<{container:Container;operation:DockerActionRequest['operation']}|null>(null);
@@ -17,8 +18,18 @@ export default function DockerPanel({snapshot,allowedIDs=[],onAction}:{snapshot:
   const [busy,setBusy]=useState(false);
   const [actionError,setActionError]=useState('');
   const [actionMessage,setActionMessage]=useState('');
+  const [stats,setStats]=useState<DockerStats|null>(null);
+  const [statsError,setStatsError]=useState('');
+  const [statsBusy,setStatsBusy]=useState(false);
   const visible=useMemo(()=>filterContainers(snapshot.containers,query,state),[snapshot.containers,query,state]);
   const choose=(container:Container,operation:DockerActionRequest['operation'])=>{setSelected({container,operation});setConfirmation('');setActionError('');};
+  const readStats=async(id:string)=>{
+    if(!onStats) return;
+    setStats(null);setStatsError('');setStatsBusy(true);
+    try {setStats(await onStats(id));}
+    catch {setStatsError('Container stats are unavailable.');}
+    finally {setStatsBusy(false);}
+  };
   const run=async()=>{
     if(!selected || !onAction) return;
     const {container,operation}=selected;
@@ -32,7 +43,8 @@ export default function DockerPanel({snapshot,allowedIDs=[],onAction}:{snapshot:
   return <><section className="panel"><div className="panel-heading"><div><h2>Containers</h2><p>{snapshot.running} running · {snapshot.containers.length} total</p></div><span className="count">{visible.length} shown</span></div>
     <div className="filters"><label>Search containers<input type="search" value={query} onChange={(event)=>setQuery(event.target.value)} placeholder="Name, image, project, ID" /></label><label>State<select value={state} onChange={(event)=>setState(event.target.value)}><option value="all">All states</option><option value="running">Running</option><option value="exited">Exited</option><option value="created">Created</option></select></label></div>
     {actionError && <p role="alert" className="error">{actionError}</p>}{actionMessage && <p role="status">{actionMessage}</p>}
-    {visible.length===0?<p className="empty">No containers match these filters.</p>:<div className="table-wrap"><table><thead><tr><th>Name / ID</th><th>Image</th><th>State</th><th>Health</th><th>Compose project</th><th>Published ports</th>{onAction && <th>Action</th>}</tr></thead><tbody>{visible.map((item)=><tr key={item.id}><td><strong>{item.name||'Unnamed'}</strong><small className="subtle mono">{item.id.slice(0,12)}</small></td><td>{item.image}</td><td><span className={`badge ${item.state==='running'?'safe':''}`}>{item.state}</span></td><td>{item.health??'Unavailable'}</td><td>{item.compose_project||'—'}</td><td>{item.ports.filter((port)=>port.host_port>0).map((port,index)=><div key={index} className="mono">{port.host_ip||'*'}:{port.host_port} → {port.container_port}/{port.protocol}</div>)}</td>{onAction && <td>{allowedIDs.includes(item.id) ? item.state==='running' ? <div className="filters"><button className="button secondary" aria-label={`Stop ${item.name}`} onClick={()=>choose(item,'stop')}>Stop</button><button className="button secondary" aria-label={`Restart ${item.name}`} onClick={()=>choose(item,'restart')}>Restart</button></div> : <button className="button secondary" aria-label={`Start ${item.name}`} onClick={()=>choose(item,'start')}>Start</button> : <span className="subtle">Unavailable</span>}</td>}</tr>)}</tbody></table></div>}
+    {visible.length===0?<p className="empty">No containers match these filters.</p>:<div className="table-wrap"><table><thead><tr><th>Name / ID</th><th>Image</th><th>State</th><th>Health</th><th>Compose project</th><th>Published ports</th>{onStats && <th>Resources</th>}{onAction && <th>Action</th>}</tr></thead><tbody>{visible.map((item)=><tr key={item.id}><td><strong>{item.name||'Unnamed'}</strong><small className="subtle mono">{item.id.slice(0,12)}</small></td><td>{item.image}</td><td><span className={`badge ${item.state==='running'?'safe':''}`}>{item.state}</span></td><td>{item.health??'Unavailable'}</td><td>{item.compose_project||'—'}</td><td>{item.ports.filter((port)=>port.host_port>0).map((port,index)=><div key={index} className="mono">{port.host_ip||'*'}:{port.host_port} → {port.container_port}/{port.protocol}</div>)}</td>{onStats && <td>{item.state==='running'?<button className="button secondary" aria-label={`View stats for ${item.name}`} disabled={statsBusy} onClick={()=>void readStats(item.id)}>View stats</button>:<span className="subtle">Unavailable</span>}</td>}{onAction && <td>{allowedIDs.includes(item.id) ? item.state==='running' ? <div className="filters"><button className="button secondary" aria-label={`Stop ${item.name}`} onClick={()=>choose(item,'stop')}>Stop</button><button className="button secondary" aria-label={`Restart ${item.name}`} onClick={()=>choose(item,'restart')}>Restart</button></div> : <button className="button secondary" aria-label={`Start ${item.name}`} onClick={()=>choose(item,'start')}>Start</button> : <span className="subtle">Unavailable</span>}</td>}</tr>)}</tbody></table></div>}
+    {statsBusy && <p role="status">Loading container stats…</p>}{statsError && <p role="alert" className="error">{statsError}</p>}{stats && <div className="panel"><h3>Container resources</h3><p className="mono">{stats.id.slice(0,12)}</p><p><span>{stats.cpu_percent===null?'CPU unavailable':`${stats.cpu_percent}% CPU`}</span> · <span>{stats.memory_percent===null?'Memory percentage unavailable':`${stats.memory_percent}% memory`}</span></p><p>{stats.memory_used_bytes.toLocaleString()} / {stats.memory_limit_bytes.toLocaleString()} bytes</p></div>}
     {selected && <div className="dialog-backdrop"><div className="panel confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="docker-action-title"><h2 id="docker-action-title">{selected.operation} {selected.container.name}?</h2><p>Docker container {selected.container.id}. Existing socket permissions apply.</p><label htmlFor="docker-confirm">Type {selected.operation.toUpperCase()} {selected.container.id} to confirm</label><input id="docker-confirm" value={confirmation} onChange={(event)=>setConfirmation(event.target.value)} /><div className="filters"><button className="button secondary" disabled={busy} onClick={()=>{setSelected(null);setConfirmation('');}}>Cancel</button><button className="button primary" disabled={busy || confirmation!==`${selected.operation.toUpperCase()} ${selected.container.id}`} onClick={()=>void run()}>Confirm Docker action</button></div></div></div>}
   </section><div className="overview-grid"><section className="panel"><h2>Networks</h2>{snapshot.networks_status==='available'?snapshot.networks.length?<ul className="summary-list">{snapshot.networks.map((item)=><li key={item.id}><span>{item.name}</span><strong>{item.driver}</strong></li>)}</ul>:<p className="empty">No Docker networks.</p>:<p className="empty">{snapshot.networks_status==='permission_denied'?'Permission denied':'Unavailable'}</p>}</section><section className="panel"><h2>Volumes</h2>{snapshot.volumes_status==='available'?snapshot.volumes.length?<ul className="summary-list">{snapshot.volumes.map((item)=><li key={item.name}><span>{item.name}</span><strong>{item.driver}</strong></li>)}</ul>:<p className="empty">No Docker volumes.</p>:<p className="empty">{snapshot.volumes_status==='permission_denied'?'Permission denied':'Unavailable'}</p>}</section></div></>;
 }

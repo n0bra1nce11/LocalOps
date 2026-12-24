@@ -7,7 +7,7 @@ import StoragePanel, { type Mount } from './StoragePanel';
 import NetworkPanel, { type NetworkInterface } from './NetworkPanel';
 import ActivityPanel, { type AuditEvent } from './ActivityPanel';
 import ServicePanel, { type ServiceSnapshot, type ServiceActionRequest } from './ServicePanel';
-import DockerPanel, { type DockerSnapshot, type DockerActionRequest } from './DockerPanel';
+import DockerPanel, { type DockerSnapshot, type DockerActionRequest, type DockerStats } from './DockerPanel';
 import SettingsPanel, { type SettingsValues, type SettingsView } from './SettingsPanel';
 
 type Page = 'Overview' | 'System' | 'Ports' | 'Processes' | 'Docker' | 'Services' | 'Storage' | 'Network' | 'Activity' | 'Settings';
@@ -175,6 +175,7 @@ export default function App() {
     const updated=await readJSON<DockerSnapshot>('/api/v1/docker');
     setDocker(updated);
   };
+  const readDockerStats = (id:string):Promise<DockerStats> => readJSON<DockerStats>(`/api/v1/docker/stats?id=${encodeURIComponent(id)}`);
   const performServiceAction = async (request:ServiceActionRequest):Promise<void> => {
     const response=await fetch('/api/v1/services/action',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(request)});
     if(!response.ok) throw new Error(`Service action denied: ${response.status}`);
@@ -202,7 +203,7 @@ export default function App() {
         {page === 'Storage' && <>{storageError && <p role="alert" className="error">{storageError}</p>}<StoragePanel mounts={mounts} /></>}
         {page === 'Network' && <>{networkError && <p role="alert" className="error">{networkError}</p>}<NetworkPanel interfaces={interfaces} /></>}
         {page === 'Services' && <>{servicesError && <p role="alert" className="error">{servicesError}</p>}{services ? <ServicePanel snapshot={services} allowedTargets={settings?.active_service_lifecycle_allowlist ?? []} onAction={settings?.active_service_lifecycle_allowlist?.length ? performServiceAction : undefined} /> : <section className="panel empty">{servicesError || 'Loading services…'}</section>}</>}
-        {page === 'Docker' && <>{dockerError && <p role="alert" className="error">{dockerError}</p>}{docker ? <DockerPanel snapshot={docker} allowedIDs={settings?.active_docker_lifecycle_allowlist ?? []} onAction={settings?.active_docker_lifecycle_allowlist?.length ? performDockerAction : undefined} /> : <section className="panel empty">{dockerError || 'Loading Docker…'}</section>}</>}
+        {page === 'Docker' && <>{dockerError && <p role="alert" className="error">{dockerError}</p>}{docker ? <DockerPanel snapshot={docker} allowedIDs={settings?.active_docker_lifecycle_allowlist ?? []} onAction={settings?.active_docker_lifecycle_allowlist?.length ? performDockerAction : undefined} onStats={readDockerStats} /> : <section className="panel empty">{dockerError || 'Loading Docker…'}</section>}</>}
         {page === 'Activity' && <>{activityError && <p role="alert" className="error">{activityError}</p>}<ActivityPanel events={events} /></>}
         {page === 'Settings' && <><section className="panel"><h2>Appearance</h2><p>Theme is stored in this browser.</p><button className="button secondary" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>Use {theme === 'dark' ? 'light' : 'dark'} theme</button></section>{settings ? <SettingsPanel view={settings} onSave={saveSettings} /> : <section className="panel empty">{settingsError || 'Loading settings…'}</section>}</>}
         {unavailable && <section className="panel empty-state"><CircleHelp size={30} /><h2>{page} is unavailable</h2><p>This module is still under development. No simulated production data is shown.</p><button className="button secondary" onClick={() => setPage('Overview')}>Back to overview</button></section>}
