@@ -1,0 +1,111 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Activity, Box, CircleHelp, Cpu, HardDrive, List, Menu, Moon, Network, Plug, Settings, Shield, Sun, Terminal, X } from 'lucide-react';
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { filterSockets, formatBytes, Metric, SystemPanel, type Socket, type SystemSnapshot } from './components';
+
+type Page = 'Overview' | 'System' | 'Ports' | 'Processes' | 'Docker' | 'Services' | 'Storage' | 'Network' | 'Activity' | 'Settings';
+type AuthState = 'checking' | 'signed_out' | 'signed_in';
+type HistoryPoint = { time: string; cpu: number | null; memory: number };
+
+const navigation: { name: Page; icon: typeof Activity }[] = [
+  { name: 'Overview', icon: Activity }, { name: 'System', icon: Cpu }, { name: 'Ports', icon: Plug },
+  { name: 'Processes', icon: List }, { name: 'Docker', icon: Box }, { name: 'Services', icon: Terminal },
+  { name: 'Storage', icon: HardDrive }, { name: 'Network', icon: Network }, { name: 'Activity', icon: Shield },
+  { name: 'Settings', icon: Settings },
+];
+
+async function readJSON<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, { credentials: 'same-origin', cache: 'no-store', ...init });
+  if (!response.ok) throw new Error(`${response.status}`);
+  return await response.json() as T;
+}
+
+function PortsPanel({ sockets }: { sockets: Socket[] }) {
+  const [query, setQuery] = useState('');
+  const [binding, setBinding] = useState<'all' | Socket['binding']>('all');
+  const [descending, setDescending] = useState(false);
+  const visible = useMemo(() => filterSockets(sockets, query, binding).sort((a, b) => descending ? b.port - a.port : a.port - b.port), [sockets, query, binding, descending]);
+  return <section className="panel">
+    <div className="panel-heading"><div><h2>Local socket inventory</h2><p>Non-loopback binding does not confirm external reachability.</p></div><span className="count">{visible.length} shown</span></div>
+    <div className="filters"><label>Search ports or processes<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Port, address, PID, process" /></label>
+      <label>Binding<select value={binding} onChange={(event) => setBinding(event.target.value as typeof binding)}><option value="all">All bindings</option><option value="loopback">Loopback</option><option value="non_loopback">Non-loopback</option></select></label>
+      <button className="button secondary" onClick={() => setDescending(!descending)}>Port {descending ? '↓' : '↑'}</button></div>
+    {visible.length === 0 ? <p className="empty">No local sockets match these filters.</p> : <div className="table-wrap"><table><thead><tr><th>Port</th><th>Protocol</th><th>State</th><th>Address</th><th>Binding</th><th>Process</th></tr></thead><tbody>{visible.map((socket, index) => <tr key={`${socket.protocol}-${socket.address}-${socket.port}-${index}`}><td className="mono strong">{socket.port}</td><td>{socket.protocol.toUpperCase()} · {socket.family}</td><td>{socket.state}</td><td className="mono">{socket.address}</td><td><span className={`badge ${socket.binding === 'loopback' ? 'safe' : 'warn'}`}>{socket.binding === 'loopback' ? 'Loopback' : 'Non-loopback'}</span></td><td>{socket.process_name ?? 'Unavailable'}{socket.pid !== null ? ` · ${socket.pid}` : ''}</td></tr>)}</tbody></table></div>}
+  </section>;
+}
+
+export default function App() {
+  const [auth, setAuth] = useState<AuthState>('checking');
+  const [csrf, setCSRF] = useState('');
+  const [password, setPassword] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [page, setPage] = useState<Page>('Overview');
+  const [collapsed, setCollapsed] = useState(false);
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => typeof localStorage === 'undefined' ? 'dark' : localStorage.getItem('localops-theme') === 'light' ? 'light' : 'dark');
+  const [system, setSystem] = useState<SystemSnapshot | null>(null);
+  const [sockets, setSockets] = useState<Socket[]>([]);
+  const [systemError, setSystemError] = useState('');
+  const [portsError, setPortsError] = useState('');
+  const [history, setHistory] = useState<HistoryPoint[]>([]);
+
+  useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem('localops-theme', theme); }, [theme]);
+  useEffect(() => {
+    let active = true;
+    readJSON<{ csrf: string }>('/api/v1/session').then((value) => { if (active) { setCSRF(value.csrf); setAuth('signed_in'); } }).catch(() => { if (active) setAuth('signed_out'); });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    if (auth !== 'signed_in') return;
+    let active = true;
+    const loadSystem = async () => {
+      try {
+        const value = await readJSON<SystemSnapshot>('/api/v1/system');
+        if (!active) return;
+        setSystem(value); setSystemError('');
+        setHistory((points) => [...points, { time: new Date(value.timestamp).toLocaleTimeString(), cpu: value.cpu_percent, memory: value.memory_total_bytes > 0 ? 100 * (value.memory_total_bytes - value.memory_available_bytes) / value.memory_total_bytes : 0 }].slice(-120));
+      } catch (error) { if (active) setSystemError(error instanceof Error && error.message === '401' ? 'Session expired. Sign in again.' : 'System data is unavailable.'); }
+    };
+    const loadPorts = async () => {
+      try { const value = await readJSON<Socket[]>('/api/v1/ports'); if (active) { setSockets(value); setPortsError(''); } }
+      catch { if (active) setPortsError('Port inventory is unavailable.'); }
+    };
+    void loadSystem(); void loadPorts();
+    const systemTimer = window.setInterval(() => { void loadSystem(); }, 2000);
+    const portsTimer = window.setInterval(() => { void loadPorts(); }, 5000);
+    return () => { active = false; window.clearInterval(systemTimer); window.clearInterval(portsTimer); };
+  }, [auth]);
+
+  const signIn = async (event: React.FormEvent) => {
+    event.preventDefault(); setAuthError('');
+    try { const value = await readJSON<{ csrf: string }>('/api/v1/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) }); setPassword(''); setCSRF(value.csrf); setAuth('signed_in'); }
+    catch { setPassword(''); setAuthError('Sign in failed. Check your passphrase or wait before trying again.'); }
+  };
+  const signOut = async () => {
+    try { await fetch('/api/v1/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf } }); }
+    finally { setAuth('signed_out'); setCSRF(''); setSystem(null); setSockets([]); setHistory([]); setPage('Overview'); }
+  };
+
+  if (auth === 'checking') return <main className="auth-screen"><div className="auth-card"><span className="brand-mark"><Activity size={22} /></span><h1>LocalOps</h1><p>Checking your local session…</p></div></main>;
+  if (auth === 'signed_out') return <main className="auth-screen"><form className="auth-card" onSubmit={signIn}><span className="brand-mark"><Activity size={22} /></span><h1>LocalOps</h1><p>Sign in to view this machine.</p><label htmlFor="password">Passphrase</label><input id="password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required />{authError && <p role="alert" className="error">{authError}</p>}<button className="button primary" type="submit">Sign in</button><small>Local dashboard · no external telemetry</small></form></main>;
+
+  const stale = system !== null && Date.now() - new Date(system.timestamp).getTime() > 10000;
+  const unavailable = !['Overview', 'System', 'Ports', 'Settings'].includes(page);
+  return <div className="app-shell">
+    <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}><div className="sidebar-top"><div className="brand"><span className="brand-mark"><Activity size={20} /></span>{!collapsed && <span>LocalOps<small>System dashboard</small></span>}</div><button aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} className="icon-button" onClick={() => setCollapsed(!collapsed)}><Menu size={18} /></button></div>
+      <nav aria-label="Main navigation">{navigation.map(({ name, icon: Icon }) => <button key={name} title={name} aria-current={page === name ? 'page' : undefined} className={`nav-item ${page === name ? 'selected' : ''}`} onClick={() => setPage(name)}><Icon size={18} />{!collapsed && <span>{name}</span>}</button>)}</nav>
+      <div className="sidebar-bottom"><span className="local-indicator" />{!collapsed && <span>Local connection</span>}</div>
+    </aside>
+    <main className="workspace"><header className="topbar"><div><div className="eyebrow">LOCAL MACHINE / {page.toUpperCase()}</div><h1>{page}</h1></div><div className="top-actions"><span className="host-chip">{system?.hostname ?? 'Loading host'}</span><button className="icon-button" aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button><button className="button secondary" onClick={() => void signOut()}>Sign out</button></div></header>
+      <div className="content"><div className="status-row"><span className={`status-dot ${systemError || stale ? 'degraded' : ''}`} />{systemError ? systemError : stale ? 'Data is stale' : system ? `Live data · updated ${new Date(system.timestamp).toLocaleTimeString()}` : 'Loading live data…'}</div>
+        {page === 'Overview' && <><div className="intro"><div><h2>Machine at a glance</h2><p>Live readings from this Linux host.</p></div><span className="pill">Refreshes every 2 seconds</span></div>{system ? <SystemPanel snapshot={system} /> : <div className="panel empty">{systemError || 'Loading system metrics…'}</div>}<div className="overview-grid"><button className="panel link-panel" onClick={() => setPage('Ports')}><Plug size={20} /><strong>Listening ports</strong><span>{sockets.filter((s) => s.state === 'LISTEN').length}</span><small>{portsError || 'Open port inventory →'}</small></button><button className="panel link-panel" onClick={() => setPage('System')}><Cpu size={20} /><strong>System details</strong><span>{system ? formatBytes(system.memory_total_bytes) : '—'}</span><small>Open system metrics →</small></button></div><HistoryChart points={history} /></>}
+        {page === 'System' && (system ? <><SystemPanel snapshot={system} /><HistoryChart points={history} /></> : <div className="panel empty">{systemError || 'Loading system metrics…'}</div>)}
+        {page === 'Ports' && <>{portsError && <p role="alert" className="error">{portsError}</p>}<PortsPanel sockets={sockets} /></>}
+        {page === 'Settings' && <section className="panel"><h2>Appearance</h2><p>Theme is stored in this browser.</p><button className="button secondary" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>Use {theme === 'dark' ? 'light' : 'dark'} theme</button><hr /><h2>Application</h2><p>LocalOps development build · listening address and collection interval are configured at startup.</p></section>}
+        {unavailable && <section className="panel empty-state"><CircleHelp size={30} /><h2>{page} is unavailable</h2><p>This module is still under development. No simulated production data is shown.</p><button className="button secondary" onClick={() => setPage('Overview')}>Back to overview</button></section>}
+      </div></main>
+  </div>;
+}
+
+function HistoryChart({ points }: { points: HistoryPoint[] }) {
+  return <section className="panel"><div className="panel-heading"><div><h2>Resource history</h2><p>Real samples collected while this dashboard is open.</p></div><span className="count">{points.length} samples</span></div>{points.length < 2 ? <p className="empty">Waiting for another sample…</p> : <div className="chart"><ResponsiveContainer width="100%" height="100%"><LineChart data={points}><CartesianGrid strokeDasharray="3 3" stroke="var(--line)" /><XAxis dataKey="time" stroke="var(--muted)" tickLine={false} /><YAxis domain={[0, 100]} stroke="var(--muted)" tickLine={false} unit="%" /><Tooltip contentStyle={{ background: 'var(--surface)', borderColor: 'var(--line)', borderRadius: 10 }} /><Line type="monotone" dataKey="cpu" name="CPU" stroke="#58a6ff" strokeWidth={2} dot={false} connectNulls={false} /><Line type="monotone" dataKey="memory" name="Memory" stroke="#44d3a7" strokeWidth={2} dot={false} /></LineChart></ResponsiveContainer></div>}</section>;
+}

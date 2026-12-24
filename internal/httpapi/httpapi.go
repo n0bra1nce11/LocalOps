@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"localops/internal/auth"
 	"localops/internal/ports"
 	"localops/internal/system"
+	"localops/web"
 )
 
 type SystemCollector interface {
@@ -29,6 +31,8 @@ func NewWithAuth(listen string, manager *auth.Manager, collector SystemCollector
 
 func newHandler(listen string, manager *auth.Manager, collector SystemCollector, portCollector PortCollector) http.Handler {
 	mux := http.NewServeMux()
+	mux.Handle("/api/", http.NotFoundHandler())
+	mux.Handle("/", web.Handler())
 	mux.HandleFunc("/api/v1/health", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -170,7 +174,11 @@ func newHandler(listen string, manager *auth.Manager, collector SystemCollector,
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+		} else {
+			w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'")
+		}
 		if r.Host != listen || (r.Header.Get("Origin") != "" && r.Header.Get("Origin") != "http://"+listen) {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return

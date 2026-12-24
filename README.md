@@ -6,17 +6,18 @@ LocalOps is an in-development, local-first Linux operations dashboard for Kali a
 
 ## Development
 
-Requires Go 1.26 and Node 20 or newer in the current workspace. No host service installation is performed by the build.
+Requires Go 1.26 and Node 20 or newer in the current workspace. No host service installation is performed by the build. The checked-in frontend build allows direct Go builds; `make build` refreshes the frontend before compiling.
 
 ```sh
-go test ./...
-go build -o bin/localops ./cmd/localops
+cd web && npm ci && cd ..
+make test
+make build
 read -rs LOCALOPS_PASS
 printf '%s\n' "$LOCALOPS_PASS" | bin/localops init
 unset LOCALOPS_PASS
 bin/localops
 ```
 
-The server defaults to `127.0.0.1:9876`. `init` reads a passphrase from standard input and creates a mode-0600 credential file below the user state directory. It refuses an interactive terminal to avoid echoing the passphrase. The current API has a health endpoint and a password-protected system snapshot; no frontend exists yet. No external telemetry is planned.
+The server defaults to `127.0.0.1:9876`. `init` reads a passphrase from standard input and creates a mode-0600 credential file below the user state directory. It refuses an interactive terminal to avoid echoing the passphrase. The current dashboard displays authenticated system and port data. Other modules are clearly marked unavailable while under development. No external telemetry is planned.
 
 License and public release metadata remain to be selected before publication.

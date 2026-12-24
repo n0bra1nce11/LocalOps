@@ -1,6 +1,6 @@
 # API contract (planned; implemented routes marked)
 
-All routes use `/api/v1`. JSON errors have `error.code` and `error.message`. Sensitive endpoints require a session. Writes require origin, CSRF and operation-specific confirmation. No cross-origin access is intended.
+All API routes use `/api/v1`. A structured JSON error shape is planned; current errors are plain text. Sensitive endpoints require a session. Current logout requires origin and CSRF; future management writes also require operation-specific confirmation. No cross-origin access is intended.
 
 | Route | Purpose | State |
 | --- | --- | --- |
@@ -18,6 +18,8 @@ All routes use `/api/v1`. JSON errors have `error.code` and `error.message`. Sen
 | `GET /api/v1/events` | SSE snapshots | planned |
 
 Final response shapes and management routes will be documented when implemented and tested.
+
+`GET /` and `/assets/*` serve the compiled local dashboard from the Go executable. The static pages contain no sensitive data until authenticated API calls succeed.
 
 Current auth routes: `POST /api/v1/login` accepts `{"password":"..."}` from the exact local Origin, returns `{"csrf":"..."}` and an HttpOnly SameSite=Strict session cookie. Five failed guesses block login for one minute. `GET /api/v1/session` returns the CSRF value for a valid cookie. `POST /api/v1/logout` requires the cookie, exact local Origin and `X-CSRF-Token`, then revokes the session. The session lasts at most eight hours. The system response includes timestamp, hostname, OS, kernel, uptime, CPU percentage (null on first sample), load averages, and memory/swap bytes. Other required system metrics remain pending.
 

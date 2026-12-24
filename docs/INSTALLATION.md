@@ -1,3 +1,43 @@
 # Installation and removal
 
-No release artifact or installer exists yet. Development will use `go run ./cmd/localops` once implemented. Manual mode exits on shutdown and releases its port. Optional background mode will use a documented systemd **user** unit installed only by explicit user action. No repository command auto-enables that unit. Full configuration, file locations and removal steps will follow packaging verification.
+No Version 1 release exists yet. The current development build supports manual and optional systemd user-service execution. It runs as the current user and defaults to `127.0.0.1:9876`.
+
+## Build and first run
+
+Install Go 1.26+, Node 20+, and npm. From the repository root:
+
+```sh
+cd web && npm ci && cd ..
+make build
+read -rs LOCALOPS_PASS
+printf '%s\n' "$LOCALOPS_PASS" | bin/localops init
+unset LOCALOPS_PASS
+bin/localops
+```
+
+The passphrase is read from a pipe and is never a command-line argument. Use at least 12 bytes. The credential is created at `${XDG_STATE_HOME:-$HOME/.local/state}/localops/credential.json` with mode 0600; the created `localops` directory has mode 0700. Visit `http://127.0.0.1:9876`. Use Ctrl-C to stop manual mode. `-listen 127.0.0.1:PORT` changes the port; non-loopback binds are rejected. `-state-dir /absolute/path` changes the state directory.
+
+## Optional background mode
+
+Only after manually verifying the executable and initializing the credential, copy it and the provided user unit:
+
+```sh
+install -Dm700 bin/localops "$HOME/.local/bin/localops"
+install -Dm600 packaging/localops.service "$HOME/.config/systemd/user/localops.service"
+systemctl --user daemon-reload
+systemctl --user enable --now localops.service
+```
+
+The unit does not grant elevated privileges. View status with `systemctl --user status localops.service`. It uses the default address and state directory; edit the unit's `ExecStart` locally if either is customized. The application never installs or enables this unit automatically.
+
+## Removal
+
+Stop and disable the optional service if installed, then remove its unit and executable. These commands do not delete the credential or other future application state:
+
+```sh
+systemctl --user disable --now localops.service
+rm "$HOME/.config/systemd/user/localops.service" "$HOME/.local/bin/localops"
+systemctl --user daemon-reload
+```
+
+To remove state, inspect `${XDG_STATE_HOME:-$HOME/.local/state}/localops` and delete it yourself only when its contents are no longer needed. No automatic cleanup is performed.
