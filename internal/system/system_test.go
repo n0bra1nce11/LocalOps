@@ -66,3 +66,61 @@ func TestSnapshotRejectsMalformedRequiredMetrics(t *testing.T) {
 		t.Fatal("malformed metrics accepted")
 	}
 }
+
+func TestSnapshotReportsPerCoreCPUAndModel(t *testing.T) {
+	root := t.TempDir()
+	proc, etc := filepath.Join(root, "proc"), filepath.Join(root, "etc")
+	writeFixture(t, proc, "meminfo", "MemTotal: 1024 kB\nMemAvailable: 256 kB\nCached: 128 kB\nSwapTotal: 512 kB\nSwapFree: 384 kB\n")
+	writeFixture(t, proc, "uptime", "123 0\n")
+	writeFixture(t, proc, "loadavg", "0.1 0.2 0.3 1/10 1\n")
+	writeFixture(t, proc, "sys/kernel/osrelease", "test\n")
+	writeFixture(t, proc, "cpuinfo", "processor : 0\nmodel name : Fixture CPU\n")
+	writeFixture(t, proc, "stat", "cpu 100 0 100 800 0 0 0 0\ncpu0 50 0 50 400 0 0 0 0\ncpu1 50 0 50 400 0 0 0 0\n")
+	c := New(proc, etc)
+	first, err := c.Snapshot(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.CPUModel != "Fixture CPU" || len(first.Cores) != 2 || first.Cores[0].Percent != nil {
+		t.Fatalf("first = %+v", first)
+	}
+	writeFixture(t, proc, "stat", "cpu 150 0 150 900 0 0 0 0\ncpu0 100 0 100 400 0 0 0 0\ncpu1 50 0 50 500 0 0 0 0\n")
+	second, err := c.Snapshot(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Cores[0].Percent == nil || *second.Cores[0].Percent != 100 || second.Cores[1].Percent == nil || *second.Cores[1].Percent != 0 {
+		t.Fatalf("second = %+v", second.Cores)
+	}
+}
+
+func TestSnapshotOptionalSysfsHardware(t *testing.T) {
+	root := t.TempDir()
+	proc, etc, sys := filepath.Join(root, "proc"), filepath.Join(root, "etc"), filepath.Join(root, "sys")
+	writeFixture(t, proc, "meminfo", "MemTotal: 1024 kB\nMemAvailable: 256 kB\nCached: 128 kB\nSwapTotal: 512 kB\nSwapFree: 384 kB\n")
+	writeFixture(t, proc, "uptime", "123 0\n")
+	writeFixture(t, proc, "loadavg", "0.1 0.2 0.3 1/10 1\n")
+	writeFixture(t, proc, "sys/kernel/osrelease", "test\n")
+	writeFixture(t, proc, "stat", "cpu 100 0 100 800 0 0 0 0\n")
+	writeFixture(t, sys, "class/thermal/thermal_zone0/type", "x86_pkg_temp\n")
+	writeFixture(t, sys, "class/thermal/thermal_zone0/temp", "45000\n")
+	writeFixture(t, sys, "class/thermal/thermal_zone1/temp", "not-a-number\n")
+	writeFixture(t, sys, "class/power_supply/BAT0/type", "Battery\n")
+	writeFixture(t, sys, "class/power_supply/BAT0/capacity", "76\n")
+	writeFixture(t, sys, "class/power_supply/BAT0/status", "Charging\n")
+	writeFixture(t, sys, "class/drm/card0/device/vendor", "0x10de\n")
+	writeFixture(t, sys, "class/drm/card0/device/device", "0x1f06\n")
+	s, err := New(proc, etc).Snapshot(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Temperatures) != 1 || s.Temperatures[0].Celsius != 45 || s.Temperatures[0].Label != "x86_pkg_temp" {
+		t.Fatalf("temperatures = %+v", s.Temperatures)
+	}
+	if len(s.Batteries) != 1 || s.Batteries[0].Percent != 76 || s.Batteries[0].Status != "Charging" {
+		t.Fatalf("batteries = %+v", s.Batteries)
+	}
+	if len(s.GPUs) != 1 || s.GPUs[0].VendorID != "0x10de" || s.GPUs[0].DeviceID != "0x1f06" {
+		t.Fatalf("GPUs = %+v", s.GPUs)
+	}
+}

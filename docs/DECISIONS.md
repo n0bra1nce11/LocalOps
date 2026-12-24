@@ -31,3 +31,7 @@ Use `github.com/coreos/go-systemd/v22` v22.8.0 for system and user service inven
 ## ADR-008 — local Docker SDK inventory
 
 Use the official split Moby Docker SDK (`github.com/moby/moby/client` v0.6.4 and `github.com/moby/moby/api` v1.57.1). Pin the client to `unix:///var/run/docker.sock` rather than accepting `DOCKER_HOST`, which could redirect an ostensibly local dashboard to a remote daemon. The adapter only calls list methods and exposes an allowlisted response model. Docker access inherits the process user's existing permissions; no socket permissions or groups are changed. The SDK increases dependency and binary size, to be measured during benchmarking.
+
+## ADR-009 — optional hardware data through sysfs
+
+Read thermal zones, battery capacity/status, and DRM card PCI IDs through local sysfs with bounded directory iteration. Missing or malformed optional devices yield empty lists and do not fail the required procfs snapshot. Per-core CPU percentages use consecutive procfs samples with null on the first sample or counter reset. No subprocess or privileged hardware probe is required.

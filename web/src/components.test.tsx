@@ -21,6 +21,24 @@ describe('system presentation', () => {
     expect(formatBytes(0)).toBe('0 B');
     expect(formatBytes(1024 * 1024 * 1024)).toBe('1.0 GiB');
   });
+
+  it('shows per-core readings and CPU model', () => {
+    const html = renderToStaticMarkup(<SystemPanel snapshot={{ ...snapshot, cpu_model: 'Fixture CPU', cores: [{ index: 0, percent: 0 }, { index: 1, percent: null }] }} showCores />);
+    expect(html).toContain('Fixture CPU');
+    expect(html).toContain('Core 0');
+    expect(html).toContain('Core 1');
+    expect(html).toContain('0%');
+    expect(html).toContain('Unavailable');
+  });
+
+  it('shows optional hardware values and unavailable devices', () => {
+    const html = renderToStaticMarkup(<SystemPanel snapshot={{ ...snapshot, temperatures: [{ label: 'Package', celsius: 45 }], batteries: [{ name: 'BAT0', percent: 0, status: 'Discharging' }], gpus: [] }} showCores />);
+    expect(html).toContain('Package');
+    expect(html).toContain('45.0°C');
+    expect(html).toContain('BAT0');
+    expect(html).toContain('0%');
+    expect(html).toContain('GPU information unavailable');
+  });
 });
 
 describe('socket filtering', () => {

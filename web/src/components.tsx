@@ -7,6 +7,11 @@ export type SystemSnapshot = {
   kernel: string;
   uptime_seconds: number;
   cpu_percent: number | null;
+  cpu_model?: string;
+  cores?: { index: number; percent: number | null }[];
+  temperatures?: { label: string; celsius: number }[];
+  batteries?: { name: string; percent: number; status: string }[];
+  gpus?: { name: string; vendor_id: string; device_id: string }[];
   load_1: number;
   load_5: number;
   load_15: number;
@@ -53,7 +58,7 @@ export function Metric({ label, value, detail }: { label: string; value: ReactNo
   return <div className="metric"><div className="metric-label">{label}</div><div className="metric-value">{value}</div>{detail && <div className="metric-detail">{detail}</div>}</div>;
 }
 
-export function SystemPanel({ snapshot }: { snapshot: SystemSnapshot }) {
+export function SystemPanel({ snapshot, showCores = false }: { snapshot: SystemSnapshot; showCores?: boolean }) {
   const memoryUsed = snapshot.memory_total_bytes - snapshot.memory_available_bytes;
   const memoryPercent = snapshot.memory_total_bytes > 0 ? 100 * memoryUsed / snapshot.memory_total_bytes : null;
   const swapPercent = snapshot.swap_total_bytes > 0 ? 100 * snapshot.swap_used_bytes / snapshot.swap_total_bytes : 0;
@@ -73,7 +78,10 @@ export function SystemPanel({ snapshot }: { snapshot: SystemSnapshot }) {
         <div><dt>Load (1 / 5 / 15 min)</dt><dd>{snapshot.load_1.toFixed(2)} / {snapshot.load_5.toFixed(2)} / {snapshot.load_15.toFixed(2)}</dd></div>
         <div><dt>Available memory</dt><dd>{formatBytes(snapshot.memory_available_bytes)}</dd></div>
         <div><dt>Cached memory</dt><dd>{formatBytes(snapshot.memory_cached_bytes)}</dd></div>
+        <div><dt>CPU model</dt><dd>{snapshot.cpu_model || 'Unavailable'}</dd></div>
       </dl>
     </section>
+    {showCores && <section className="panel"><div className="panel-heading"><div><h2>Per-core CPU</h2><p>Utilization since the previous sample.</p></div><span className="count">{snapshot.cores?.length ?? 0} cores</span></div>{snapshot.cores?.length ? <div className="core-grid">{snapshot.cores.map((core) => <div className="core-item" key={core.index}><span>Core {core.index}</span><strong>{formatPercent(core.percent)}</strong><span className="progress"><span style={{ width: `${Math.max(0, Math.min(100, core.percent ?? 0))}%` }} /></span></div>)}</div> : <p className="empty">Per-core readings are unavailable.</p>}</section>}
+    {showCores && <section className="panel"><h2>Hardware sensors</h2><dl className="detail-grid"><div><dt>Temperatures</dt><dd>{snapshot.temperatures?.length ? snapshot.temperatures.map((item) => <div key={item.label}>{item.label}: {item.celsius.toFixed(1)}°C</div>) : 'Temperature information unavailable'}</dd></div><div><dt>Batteries</dt><dd>{snapshot.batteries?.length ? snapshot.batteries.map((item) => <div key={item.name}>{item.name}: {item.percent}% · {item.status}</div>) : 'Battery information unavailable'}</dd></div><div><dt>GPUs</dt><dd>{snapshot.gpus?.length ? snapshot.gpus.map((item) => <div key={item.name}>{item.name}: {item.vendor_id} / {item.device_id}</div>) : 'GPU information unavailable'}</dd></div></dl></section>}
   </>;
 }
