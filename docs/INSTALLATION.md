@@ -17,6 +17,8 @@ bin/localops
 
 The passphrase is read from a pipe and is never a command-line argument. Use at least 12 bytes. The credential is created at `${XDG_STATE_HOME:-$HOME/.local/state}/localops/credential.json` with mode 0600; the created `localops` directory has mode 0700. Visit `http://127.0.0.1:9876`. Use Ctrl-C to stop manual mode. `-listen 127.0.0.1:PORT` changes the port; non-loopback binds are rejected. `-state-dir /absolute/path` changes the state directory.
 
+Settings can be saved from the authenticated dashboard. They create `${XDG_CONFIG_HOME:-$HOME/.config}/localops/config.toml` with mode 0600 in a mode-0700 directory. Alternatively, copy `packaging/config.example.toml` manually and set those permissions. `-config /absolute/path` selects another TOML file. Saved port, collection interval and retention changes apply on restart; explicit CLI flags override the file. A changed port also changes the dashboard URL.
+
 ## Optional background mode
 
 Only after manually verifying the executable and initializing the credential, copy it and the provided user unit:

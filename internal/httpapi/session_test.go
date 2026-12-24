@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"localops/internal/auth"
+	"localops/internal/config"
 	"localops/internal/docker"
 	"localops/internal/network"
 	"localops/internal/ports"
@@ -70,6 +71,62 @@ func TestAuthenticationFailuresAreAuditedWithoutSecrets(t *testing.T) {
 		if event.Type != "authorization_failure" || event.Module != "auth" || event.Target != "" || event.Outcome != "denied" {
 			t.Fatalf("event = %+v", event)
 		}
+	}
+}
+
+func TestSettingsRequireAuthOriginCSRFAndValidation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "credential.json")
+	if err := auth.Create(path, "correct horse battery staple"); err != nil {
+		t.Fatal(err)
+	}
+	cred, err := auth.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	active := config.Preferences{Listen: "127.0.0.1:9876", CollectionInterval: "2s", HistoryRetention: "168h"}
+	saved := active
+	writes := 0
+	h := NewWithAuth("127.0.0.1:9876", auth.NewManager(cred), Sources{
+		SettingsRead: func(context.Context) (config.SettingsView, error) {
+			return config.SettingsView{Active: active, Saved: saved, RestartRequired: active != saved}, nil
+		},
+		SettingsWrite: func(_ context.Context, p config.Preferences) (config.SettingsView, error) {
+			writes++
+			saved = p
+			return config.SettingsView{Active: active, Saved: saved, RestartRequired: active != saved}, nil
+		},
+	})
+	if got := request(h, "GET", "/api/v1/settings", "", "", nil, "").Code; got != 401 {
+		t.Fatalf("GET without auth = %d", got)
+	}
+	login := request(h, "POST", "/api/v1/login", "http://127.0.0.1:9876", `{"password":"correct horse battery staple"}`, nil, "")
+	var session struct {
+		CSRF string `json:"csrf"`
+	}
+	if err := json.Unmarshal(login.Body.Bytes(), &session); err != nil {
+		t.Fatal(err)
+	}
+	cookies := login.Result().Cookies()
+	if got := request(h, "GET", "/api/v1/settings", "", "", cookies, "").Code; got != 200 {
+		t.Fatalf("GET with auth = %d", got)
+	}
+	valid := `{"listen":"127.0.0.1:8123","collection_interval":"5s","history_retention":"48h"}`
+	if got := request(h, "PUT", "/api/v1/settings", "", valid, cookies, session.CSRF).Code; got != 403 {
+		t.Fatalf("missing origin = %d", got)
+	}
+	if got := request(h, "PUT", "/api/v1/settings", "http://127.0.0.1:9876", valid, cookies, "wrong").Code; got != 403 {
+		t.Fatalf("bad CSRF = %d", got)
+	}
+	unsafe := `{"listen":"0.0.0.0:8123","collection_interval":"5s","history_retention":"48h"}`
+	if got := request(h, "PUT", "/api/v1/settings", "http://127.0.0.1:9876", unsafe, cookies, session.CSRF).Code; got != 400 {
+		t.Fatalf("unsafe = %d", got)
+	}
+	if writes != 0 {
+		t.Fatalf("unsafe requests wrote %d times", writes)
+	}
+	w := request(h, "PUT", "/api/v1/settings", "http://127.0.0.1:9876", valid, cookies, session.CSRF)
+	if w.Code != 200 || !bytes.Contains(w.Body.Bytes(), []byte(`"restart_required":true`)) || writes != 1 {
+		t.Fatalf("valid = %d: %s, writes %d", w.Code, w.Body.String(), writes)
 	}
 }
 

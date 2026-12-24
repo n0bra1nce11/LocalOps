@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"time"
+
+	"github.com/BurntSushi/toml"
 )
 
 type Config struct {
@@ -16,6 +18,49 @@ type Config struct {
 	StateDir           string
 	CollectionInterval time.Duration
 	HistoryRetention   time.Duration
+	ConfigPath         string
+}
+
+type Preferences struct {
+	Listen             string `json:"listen" toml:"listen"`
+	CollectionInterval string `json:"collection_interval" toml:"collection_interval"`
+	HistoryRetention   string `json:"history_retention" toml:"history_retention"`
+}
+
+type SettingsView struct {
+	Active          Preferences `json:"active"`
+	Saved           Preferences `json:"saved"`
+	RestartRequired bool        `json:"restart_required"`
+}
+
+func View(cfg Config) (SettingsView, error) {
+	active := cfg.Preferences()
+	saved := active
+	file, err := readFile(cfg.ConfigPath)
+	if err != nil {
+		return SettingsView{}, err
+	}
+	if file.Listen != "" {
+		saved.Listen = file.Listen
+	}
+	if file.CollectionInterval != "" {
+		saved.CollectionInterval = file.CollectionInterval
+	}
+	if file.HistoryRetention != "" {
+		saved.HistoryRetention = file.HistoryRetention
+	}
+	if err := ValidatePreferences(saved); err != nil {
+		return SettingsView{}, err
+	}
+	interval, _ := time.ParseDuration(saved.CollectionInterval)
+	retention, _ := time.ParseDuration(saved.HistoryRetention)
+	saved.CollectionInterval = interval.String()
+	saved.HistoryRetention = retention.String()
+	return SettingsView{Active: active, Saved: saved, RestartRequired: active != saved}, nil
+}
+
+func (c Config) Preferences() Preferences {
+	return Preferences{Listen: c.Listen, CollectionInterval: c.CollectionInterval.String(), HistoryRetention: c.HistoryRetention.String()}
 }
 
 func Parse(args []string) (Config, error) {
@@ -29,8 +74,17 @@ func Parse(args []string) (Config, error) {
 		}
 		stateBase = filepath.Join(home, ".local", "state")
 	}
+	configBase := os.Getenv("XDG_CONFIG_HOME")
+	if configBase == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return Config{}, err
+		}
+		configBase = filepath.Join(home, ".config")
+	}
 	fs.StringVar(&cfg.Listen, "listen", "127.0.0.1:9876", "local listen address")
 	fs.StringVar(&cfg.StateDir, "state-dir", filepath.Join(stateBase, "localops"), "application state directory")
+	fs.StringVar(&cfg.ConfigPath, "config", filepath.Join(configBase, "localops", "config.toml"), "TOML configuration file")
 	fs.DurationVar(&cfg.CollectionInterval, "interval", 2*time.Second, "metric collection interval")
 	fs.DurationVar(&cfg.HistoryRetention, "retention", 7*24*time.Hour, "history retention")
 	if err := fs.Parse(args); err != nil {
@@ -39,26 +93,155 @@ func Parse(args []string) (Config, error) {
 	if len(fs.Args()) != 0 {
 		return Config{}, errors.New("unexpected positional arguments")
 	}
+	if !filepath.IsAbs(cfg.ConfigPath) {
+		return Config{}, errors.New("config path must be absolute")
+	}
+	configured, err := readFile(cfg.ConfigPath)
+	if err != nil {
+		return Config{}, err
+	}
+	visited := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { visited[f.Name] = true })
+	if configured.Listen != "" && !visited["listen"] {
+		cfg.Listen = configured.Listen
+	}
+	if configured.CollectionInterval != "" && !visited["interval"] {
+		cfg.CollectionInterval, err = time.ParseDuration(configured.CollectionInterval)
+		if err != nil {
+			return Config{}, fmt.Errorf("invalid collection_interval: %w", err)
+		}
+	}
+	if configured.HistoryRetention != "" && !visited["retention"] {
+		cfg.HistoryRetention, err = time.ParseDuration(configured.HistoryRetention)
+		if err != nil {
+			return Config{}, fmt.Errorf("invalid history_retention: %w", err)
+		}
+	}
+	if err := validate(cfg); err != nil {
+		return Config{}, err
+	}
+	return cfg, nil
+}
+
+func validate(cfg Config) error {
 	host, portText, err := net.SplitHostPort(cfg.Listen)
 	if err != nil {
-		return Config{}, fmt.Errorf("listen: %w", err)
+		return fmt.Errorf("listen: %w", err)
 	}
 	ip := net.ParseIP(host)
 	if ip == nil || !ip.IsLoopback() {
-		return Config{}, errors.New("listen must be a numeric loopback address")
+		return errors.New("listen must be a numeric loopback address")
 	}
 	port, err := strconv.Atoi(portText)
 	if err != nil || port < 1 || port > 65535 {
-		return Config{}, errors.New("listen port must be 1..65535")
+		return errors.New("listen port must be 1..65535")
 	}
 	if cfg.CollectionInterval < time.Second || cfg.CollectionInterval > time.Minute {
-		return Config{}, errors.New("interval must be 1s..1m")
+		return errors.New("interval must be 1s..1m")
 	}
 	if cfg.HistoryRetention < time.Hour || cfg.HistoryRetention > 30*24*time.Hour {
-		return Config{}, errors.New("retention must be 1h..720h")
+		return errors.New("retention must be 1h..720h")
 	}
 	if !filepath.IsAbs(cfg.StateDir) {
-		return Config{}, errors.New("state directory must be absolute")
+		return errors.New("state directory must be absolute")
+	}
+	return nil
+}
+
+func ValidatePreferences(p Preferences) error {
+	interval, err := time.ParseDuration(p.CollectionInterval)
+	if err != nil {
+		return fmt.Errorf("invalid collection_interval: %w", err)
+	}
+	retention, err := time.ParseDuration(p.HistoryRetention)
+	if err != nil {
+		return fmt.Errorf("invalid history_retention: %w", err)
+	}
+	return validate(Config{Listen: p.Listen, CollectionInterval: interval, HistoryRetention: retention, StateDir: "/"})
+}
+
+func Save(path string, p Preferences) error {
+	if !filepath.IsAbs(path) {
+		return errors.New("config path must be absolute")
+	}
+	if err := ValidatePreferences(p); err != nil {
+		return err
+	}
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	info, err := os.Stat(dir)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() || info.Mode().Perm()&0077 != 0 {
+		return errors.New("config directory must be owner-only")
+	}
+	if existing, err := os.Lstat(path); err == nil {
+		if !existing.Mode().IsRegular() || existing.Mode().Perm()&0077 != 0 {
+			return errors.New("config file must be regular and owner-only")
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	file, err := os.CreateTemp(dir, ".config-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	if err := toml.NewEncoder(file).Encode(p); err != nil {
+		file.Close()
+		return err
+	}
+	if err := file.Sync(); err != nil {
+		file.Close()
+		return err
+	}
+	if err := file.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(file.Name(), path); err != nil {
+		return err
+	}
+	if directory, err := os.Open(dir); err == nil {
+		defer directory.Close()
+		return directory.Sync()
+	}
+	return nil
+}
+
+type fileConfig struct {
+	Listen             string `toml:"listen"`
+	CollectionInterval string `toml:"collection_interval"`
+	HistoryRetention   string `toml:"history_retention"`
+}
+
+func readFile(path string) (fileConfig, error) {
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return fileConfig{}, nil
+	}
+	if err != nil {
+		return fileConfig{}, err
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
+		return fileConfig{}, errors.New("config file must be regular and owner-only")
+	}
+	if info.Size() > 65536 {
+		return fileConfig{}, errors.New("config file too large")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fileConfig{}, err
+	}
+	var cfg fileConfig
+	meta, err := toml.Decode(string(data), &cfg)
+	if err != nil {
+		return fileConfig{}, err
+	}
+	if len(meta.Undecoded()) > 0 {
+		return fileConfig{}, fmt.Errorf("unknown config key: %s", meta.Undecoded()[0])
 	}
 	return cfg, nil
 }

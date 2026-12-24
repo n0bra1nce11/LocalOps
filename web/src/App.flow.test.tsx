@@ -5,6 +5,25 @@ import App from './App';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
+it('loads protected settings and submits a CSRF-bound save', async () => {
+  let saved = false;
+  vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
+    if (input.endsWith('/session')) return new Response(JSON.stringify({ csrf: 'test-csrf' }), { status: 200 });
+    if (input.endsWith('/settings')) {
+      if (init?.method === 'PUT') {
+        expect((init.headers as Record<string,string>)['X-CSRF-Token']).toBe('test-csrf');
+        saved = true;
+      }
+      return new Response(JSON.stringify({active:{listen:'127.0.0.1:9876',collection_interval:'2s',history_retention:'168h0m0s'},saved:{listen:'127.0.0.1:9876',collection_interval:'2s',history_retention:'168h0m0s'},restart_required:saved}),{status:200});
+    }
+    return new Response('',{status:503});
+  }));
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button',{name:'Settings'}));
+  fireEvent.click(await screen.findByRole('button',{name:'Save settings'}));
+  await waitFor(() => expect(saved).toBe(true));
+});
+
 it('keeps the signed-in view when logout fails', async () => {
   vi.stubGlobal('fetch', vi.fn(async (input: string) => {
     if (input.endsWith('/session')) return new Response(JSON.stringify({ csrf: 'test-csrf' }), { status: 200 });

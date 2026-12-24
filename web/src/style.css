@@ -57,6 +57,9 @@ button:disabled { cursor:not-allowed; opacity:.55; }
 .core-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(135px,1fr)); gap:10px; max-height:360px; overflow:auto; }
 .core-item { display:grid; grid-template-columns:1fr auto; gap:6px; padding:10px; border:1px solid var(--line); border-radius:9px; font-size:12px; }
 .core-item .progress { grid-column:1 / -1; }
+.settings-form { display:grid; gap:10px; max-width:430px; margin:18px 0; }
+.settings-form input { width:100%; }
+.settings-form small { color:var(--muted); margin-bottom:8px; }
 .overview-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
 .summary-list { list-style:none; padding:0; margin:0; }
 .summary-list li { display:flex; align-items:start; justify-content:space-between; gap:12px; padding:10px 0; border-bottom:1px solid var(--line); font-size:13px; }

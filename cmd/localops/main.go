@@ -85,7 +85,11 @@ func main() {
 	systemCollector := system.New("/proc", "/etc")
 	serviceCollector := services.New()
 	dockerCollector := docker.New()
-	server := &http.Server{Handler: httpapi.NewWithAuth(cfg.Listen, auth.NewManager(credential), httpapi.Sources{System: systemCollector, Services: serviceCollector.List, Docker: dockerCollector.List, Audit: dataStore.RecordEvent, Ports: func(ctx context.Context) ([]ports.Socket, error) { return ports.Collect(ctx, "/proc") }, Processes: processCollector.List, Network: networkCollector.List, Storage: func(ctx context.Context) ([]storage.Mount, error) {
+	settingsRead := func(context.Context) (config.SettingsView, error) { return config.View(cfg) }
+	settingsWrite := func(ctx context.Context, p config.Preferences) (config.SettingsView, error) {
+		return writeSettings(ctx, cfg, dataStore, p)
+	}
+	server := &http.Server{Handler: httpapi.NewWithAuth(cfg.Listen, auth.NewManager(credential), httpapi.Sources{System: systemCollector, Services: serviceCollector.List, Docker: dockerCollector.List, Audit: dataStore.RecordEvent, SettingsRead: settingsRead, SettingsWrite: settingsWrite, Ports: func(ctx context.Context) ([]ports.Socket, error) { return ports.Collect(ctx, "/proc") }, Processes: processCollector.List, Network: networkCollector.List, Storage: func(ctx context.Context) ([]storage.Mount, error) {
 		return storage.Collect(ctx, "/proc/self/mountinfo", storage.RealUsage)
 	}, History: dataStore.History, Activity: dataStore.Events}), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -149,6 +153,20 @@ func main() {
 		log.Error("shutdown audit failed", "error", err)
 	}
 	log.Info("stopped")
+}
+
+func writeSettings(ctx context.Context, cfg config.Config, dataStore *store.Store, p config.Preferences) (config.SettingsView, error) {
+	if err := dataStore.RecordEvent(ctx, store.Event{At: time.Now().UTC(), Type: "config_change", Module: "settings", Outcome: "requested"}); err != nil {
+		return config.SettingsView{}, err
+	}
+	if err := config.Save(cfg.ConfigPath, p); err != nil {
+		_ = dataStore.RecordEvent(ctx, store.Event{At: time.Now().UTC(), Type: "config_change", Module: "settings", Outcome: "failed"})
+		return config.SettingsView{}, err
+	}
+	if err := dataStore.RecordEvent(ctx, store.Event{At: time.Now().UTC(), Type: "config_change", Module: "settings", Outcome: "saved"}); err != nil {
+		return config.SettingsView{}, err
+	}
+	return config.View(cfg)
 }
 
 func runInit(path string, input io.Reader) error {

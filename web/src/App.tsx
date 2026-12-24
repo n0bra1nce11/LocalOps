@@ -8,6 +8,7 @@ import NetworkPanel, { type NetworkInterface } from './NetworkPanel';
 import ActivityPanel, { type AuditEvent } from './ActivityPanel';
 import ServicePanel, { type ServiceSnapshot } from './ServicePanel';
 import DockerPanel, { type DockerSnapshot } from './DockerPanel';
+import SettingsPanel, { type SettingsValues, type SettingsView } from './SettingsPanel';
 
 type Page = 'Overview' | 'System' | 'Ports' | 'Processes' | 'Docker' | 'Services' | 'Storage' | 'Network' | 'Activity' | 'Settings';
 type AuthState = 'checking' | 'signed_out' | 'signed_in';
@@ -60,6 +61,7 @@ export default function App() {
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [services, setServices] = useState<ServiceSnapshot | null>(null);
   const [docker, setDocker] = useState<DockerSnapshot | null>(null);
+  const [settings, setSettings] = useState<SettingsView | null>(null);
   const [activityLoaded, setActivityLoaded] = useState(false);
   const [systemError, setSystemError] = useState('');
   const [portsError, setPortsError] = useState('');
@@ -69,6 +71,7 @@ export default function App() {
   const [activityError, setActivityError] = useState('');
   const [servicesError, setServicesError] = useState('');
   const [dockerError, setDockerError] = useState('');
+  const [settingsError, setSettingsError] = useState('');
   const [history, setHistory] = useState<HistoryPoint[]>([]);
 
   useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem('localops-theme', theme); }, [theme]);
@@ -116,6 +119,10 @@ export default function App() {
       try { const value = await readJSON<DockerSnapshot>('/api/v1/docker'); if (active) { setDocker(value); setDockerError(''); } }
       catch { if (active) setDockerError('Docker information is unavailable.'); }
     };
+    const loadSettings = async () => {
+      try { const value = await readJSON<SettingsView>('/api/v1/settings'); if (active) { setSettings(value); setSettingsError(''); } }
+      catch { if (active) setSettingsError('Settings are unavailable.'); }
+    };
     const loadHistory = async () => {
       try {
         const values = await readJSON<HistorySample[]>('/api/v1/history?limit=1000');
@@ -126,7 +133,7 @@ export default function App() {
         });
       } catch { /* Live samples remain visible when history is unavailable. */ }
     };
-    void loadSystem(); void loadPorts(); void loadProcesses(); void loadStorage(); void loadNetwork(); void loadActivity(); void loadServices(); void loadDocker(); void loadHistory();
+    void loadSystem(); void loadPorts(); void loadProcesses(); void loadStorage(); void loadNetwork(); void loadActivity(); void loadServices(); void loadDocker(); void loadSettings(); void loadHistory();
     const systemTimer = window.setInterval(() => { void loadSystem(); }, 2000);
     const portsTimer = window.setInterval(() => { void loadPorts(); }, 5000);
     const processTimer = window.setInterval(() => { void loadProcesses(); }, 5000);
@@ -148,8 +155,13 @@ export default function App() {
     try {
       const response = await fetch('/api/v1/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf } });
       if (!response.ok && response.status !== 401) throw new Error('logout failed');
-      setAuth('signed_out'); setCSRF(''); setSystem(null); setSockets([]); setPortsLoaded(false); setProcesses([]); setProcessesLoaded(false); setMounts([]); setInterfaces([]); setEvents([]); setActivityLoaded(false); setServices(null); setDocker(null); setHistory([]); setPage('Overview');
+      setAuth('signed_out'); setCSRF(''); setSystem(null); setSockets([]); setPortsLoaded(false); setProcesses([]); setProcessesLoaded(false); setMounts([]); setInterfaces([]); setEvents([]); setActivityLoaded(false); setServices(null); setDocker(null); setSettings(null); setHistory([]); setPage('Overview');
     } catch { setSignOutError('Sign out failed. Try again.'); }
+  };
+  const saveSettings = async (values: SettingsValues): Promise<SettingsView> => {
+    const updated = await readJSON<SettingsView>('/api/v1/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify(values) });
+    setSettings(updated);
+    return updated;
   };
 
   if (auth === 'checking') return <main className="auth-screen"><div className="auth-card"><span className="brand-mark"><Activity size={22} /></span><h1>LocalOps</h1><p>Checking your local session…</p></div></main>;
@@ -174,7 +186,7 @@ export default function App() {
         {page === 'Services' && <>{servicesError && <p role="alert" className="error">{servicesError}</p>}{services ? <ServicePanel snapshot={services} /> : <section className="panel empty">{servicesError || 'Loading services…'}</section>}</>}
         {page === 'Docker' && <>{dockerError && <p role="alert" className="error">{dockerError}</p>}{docker ? <DockerPanel snapshot={docker} /> : <section className="panel empty">{dockerError || 'Loading Docker…'}</section>}</>}
         {page === 'Activity' && <>{activityError && <p role="alert" className="error">{activityError}</p>}<ActivityPanel events={events} /></>}
-        {page === 'Settings' && <section className="panel"><h2>Appearance</h2><p>Theme is stored in this browser.</p><button className="button secondary" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>Use {theme === 'dark' ? 'light' : 'dark'} theme</button><hr /><h2>Application</h2><p>LocalOps development build · listening address and collection interval are configured at startup.</p></section>}
+        {page === 'Settings' && <><section className="panel"><h2>Appearance</h2><p>Theme is stored in this browser.</p><button className="button secondary" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>Use {theme === 'dark' ? 'light' : 'dark'} theme</button></section>{settings ? <SettingsPanel view={settings} onSave={saveSettings} /> : <section className="panel empty">{settingsError || 'Loading settings…'}</section>}</>}
         {unavailable && <section className="panel empty-state"><CircleHelp size={30} /><h2>{page} is unavailable</h2><p>This module is still under development. No simulated production data is shown.</p><button className="button secondary" onClick={() => setPage('Overview')}>Back to overview</button></section>}
       </div></main>
   </div>;

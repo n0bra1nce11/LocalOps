@@ -3,6 +3,7 @@ module localops
 go 1.26
 
 require (
+	github.com/BurntSushi/toml v1.6.0
 	github.com/coreos/go-systemd/v22 v22.8.0
 	github.com/mattn/go-sqlite3 v1.14.34
 	github.com/moby/moby/api v1.57.1

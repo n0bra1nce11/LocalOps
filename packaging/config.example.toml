@@ -1,0 +1,5 @@
+# Copy to ~/.config/localops/config.toml with mode 0600.
+# Create ~/.config/localops with mode 0700.
+listen = "127.0.0.1:9876"
+collection_interval = "2s"
+history_retention = "168h"

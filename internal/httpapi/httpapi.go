@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"localops/internal/auth"
+	"localops/internal/config"
 	"localops/internal/docker"
 	"localops/internal/network"
 	"localops/internal/ports"
@@ -35,18 +37,22 @@ type ActivityReader func(context.Context, string, int) ([]store.Event, error)
 type ServiceCollector func(context.Context) services.Snapshot
 type DockerCollector func(context.Context) docker.Snapshot
 type AuditWriter func(context.Context, store.Event) error
+type SettingsReader func(context.Context) (config.SettingsView, error)
+type SettingsWriter func(context.Context, config.Preferences) (config.SettingsView, error)
 
 type Sources struct {
-	System    SystemCollector
-	Ports     PortCollector
-	Processes ProcessCollector
-	Storage   StorageCollector
-	Network   NetworkCollector
-	History   HistoryReader
-	Activity  ActivityReader
-	Services  ServiceCollector
-	Docker    DockerCollector
-	Audit     AuditWriter
+	System        SystemCollector
+	Ports         PortCollector
+	Processes     ProcessCollector
+	Storage       StorageCollector
+	Network       NetworkCollector
+	History       HistoryReader
+	Activity      ActivityReader
+	Services      ServiceCollector
+	Docker        DockerCollector
+	Audit         AuditWriter
+	SettingsRead  SettingsReader
+	SettingsWrite SettingsWriter
 }
 
 // New exposes only non-sensitive endpoints until session authentication is ready.
@@ -71,6 +77,62 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		_, _ = w.Write([]byte("{\"status\":\"ok\"}\n"))
 	})
 	if manager != nil {
+		if sources.SettingsRead != nil {
+			mux.HandleFunc("/api/v1/settings", func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet && r.Method != http.MethodPut {
+					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					return
+				}
+				cookie, err := r.Cookie("localops_session")
+				if err != nil {
+					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				csrf, ok := manager.Session(cookie.Value)
+				if !ok {
+					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+				defer cancel()
+				var view config.SettingsView
+				if r.Method == http.MethodPut {
+					if r.Header.Get("Origin") != "http://"+listen || subtle.ConstantTimeCompare([]byte(csrf), []byte(r.Header.Get("X-CSRF-Token"))) != 1 {
+						http.Error(w, "forbidden", http.StatusForbidden)
+						return
+					}
+					if sources.SettingsWrite == nil {
+						http.Error(w, "settings read-only", http.StatusServiceUnavailable)
+						return
+					}
+					decoder := json.NewDecoder(io.LimitReader(r.Body, 4097))
+					decoder.DisallowUnknownFields()
+					var input config.Preferences
+					if err := decoder.Decode(&input); err != nil {
+						http.Error(w, "invalid request", http.StatusBadRequest)
+						return
+					}
+					var extra any
+					if err := decoder.Decode(&extra); err != io.EOF {
+						http.Error(w, "invalid request", http.StatusBadRequest)
+						return
+					}
+					if err := config.ValidatePreferences(input); err != nil {
+						http.Error(w, "invalid settings", http.StatusBadRequest)
+						return
+					}
+					view, err = sources.SettingsWrite(ctx, input)
+				} else {
+					view, err = sources.SettingsRead(ctx)
+				}
+				if err != nil {
+					http.Error(w, "settings unavailable", http.StatusServiceUnavailable)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(view)
+			})
+		}
 		if sources.Docker != nil {
 			mux.HandleFunc("/api/v1/docker", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet {

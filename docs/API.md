@@ -14,7 +14,7 @@ All API routes use `/api/v1`. A structured JSON error shape is planned; current 
 | `GET /api/v1/storage` | local mounts and statfs usage; requires session cookie | implemented initial subset |
 | `GET /api/v1/network` | local interface addresses, counters and rates; requires session cookie | implemented initial subset |
 | `GET /api/v1/activity` | filtered local audit events; requires session cookie | implemented initial subset |
-| `GET/PUT /api/v1/settings` | application preferences | planned |
+| `GET/PUT /api/v1/settings` | effective and saved startup configuration; requires session, PUT also Origin and CSRF | implemented initial subset |
 | `GET /api/v1/history` | persisted resource samples; requires session cookie | implemented initial subset |
 | `GET /api/v1/events` | SSE snapshots | planned |
 
@@ -35,3 +35,5 @@ Services returns `{timestamp,system,user}`. Each scope has `status` (`available`
 Docker returns `{timestamp,status,containers,running,networks_status,networks,volumes_status,volumes}`. The adapter uses the existing local Unix socket only and returns normalized container name, ID, image, creation time, state, health, Compose project and published ports. Networks expose ID/name/driver; volumes expose name/driver. Labels, mount paths and raw Docker responses are not exposed. Each inventory segment reports `available`, `unavailable`, or `permission_denied`. Container stats, logs, storage usage and lifecycle operations are pending.
 
 History accepts optional `since` (RFC3339, default last seven days) and `limit` (1–10000, default 1000). It returns the latest matching metric samples in time order, with `at`, nullable `cpu_percent`, `memory_used_bytes`, and `swap_used_bytes`. Activity accepts optional `module` and `limit` (1–1000, default 100) and returns newest first with `at`, `type`, `module`, `outcome`, and optional `target`. Startup, shutdown, first occurrence of a system collection failure, and rejected authentication/authorization responses are recorded. Denial events do not include passphrases, cookies, request bodies, or paths. Management action audit coverage remains pending.
+
+Settings GET returns `{active,saved,restart_required}`. Each values object contains `listen`, `collection_interval`, and `history_retention`. PUT accepts one complete values object with those three fields, requires the session cookie, exact local `Origin`, and `X-CSRF-Token`, and returns the updated view. The listener must be numeric loopback; interval is 1s–1m and retention is 1h–720h. Saving atomically writes an owner-only TOML file, audits request/outcome, and requires a restart to take effect. Startup flags override corresponding saved values. Theme is currently stored in the browser; dashboard and module preferences are pending.

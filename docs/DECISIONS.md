@@ -35,3 +35,7 @@ Use the official split Moby Docker SDK (`github.com/moby/moby/client` v0.6.4 and
 ## ADR-009 — optional hardware data through sysfs
 
 Read thermal zones, battery capacity/status, and DRM card PCI IDs through local sysfs with bounded directory iteration. Missing or malformed optional devices yield empty lists and do not fail the required procfs snapshot. Per-core CPU percentages use consecutive procfs samples with null on the first sample or counter reset. No subprocess or privileged hardware probe is required.
+
+## ADR-010 — protected TOML settings with restart semantics
+
+Use `github.com/BurntSushi/toml` v1.6.0 for the optional user configuration file. Unknown keys, unsafe values, symlinks and group/other-readable files are rejected. The Settings API persists a complete owner-only file by atomic rename and audits the change. The current process keeps its established listener and collector timers; saved startup values apply after restart. CLI flags take precedence, so users should remove a corresponding override when adopting a saved value. Dynamic module and dashboard preferences remain future work.
