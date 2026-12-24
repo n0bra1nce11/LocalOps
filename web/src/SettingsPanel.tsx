@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 export type SettingsValues = { listen: string; collection_interval: string; history_retention: string };
-export type SettingsView = { active: SettingsValues; saved: SettingsValues; restart_required: boolean; active_process_termination_allowlist?: string[]; active_docker_lifecycle_allowlist?: string[] };
+export type SettingsView = { active: SettingsValues; saved: SettingsValues; restart_required: boolean; active_process_termination_allowlist?: string[]; active_docker_lifecycle_allowlist?: string[]; active_service_lifecycle_allowlist?: string[] };
 
 export default function SettingsPanel({ view, onSave }: { view: SettingsView; onSave: (values: SettingsValues) => Promise<SettingsView> }) {
   const [draft, setDraft] = useState(view.saved);
@@ -29,5 +29,6 @@ export default function SettingsPanel({ view, onSave }: { view: SettingsView; on
     <p className="subtle">Startup command-line flags override corresponding saved values. A changed listening address takes effect after restart.</p>
     <p className="subtle">Process termination allowlist: {view.active_process_termination_allowlist?.length ? view.active_process_termination_allowlist.join(', ') : 'empty (actions disabled)'}. Edit the protected TOML file to change it, then restart.</p>
     <p className="subtle">Docker lifecycle allowlist: {view.active_docker_lifecycle_allowlist?.length ? `${view.active_docker_lifecycle_allowlist.length} container IDs` : 'empty (actions disabled)'}. Edit the protected TOML file to change it, then restart.</p>
+    <p className="subtle">Service lifecycle allowlist: {view.active_service_lifecycle_allowlist?.length ? `${view.active_service_lifecycle_allowlist.length} service targets` : 'empty (actions disabled)'}. Edit the protected TOML file to change it, then restart.</p>
   </section>;
 }

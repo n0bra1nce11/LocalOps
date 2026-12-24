@@ -49,7 +49,7 @@ func ValidServiceRequest(r ServiceRequest) bool {
 	return (r.Scope == "user" || r.Scope == "system") &&
 		(r.Operation == "start" || r.Operation == "stop" || r.Operation == "restart") &&
 		ValidServiceName(r.Name) && !protectedService(r.Name) &&
-		r.ExpectedDescription != "" && len(r.ExpectedDescription) <= 512 &&
+		len(r.ExpectedDescription) <= 512 &&
 		filepath.IsAbs(r.ExpectedFragmentPath) && len(r.ExpectedFragmentPath) <= 4096 &&
 		r.Confirmation == strings.ToUpper(r.Operation)+" "+r.Scope+":"+r.Name
 }
@@ -65,7 +65,7 @@ func (p ServicePolicy) Execute(ctx context.Context, r ServiceRequest) error {
 	if err != nil {
 		return err
 	}
-	if identity.Name != r.Name || identity.Description != r.ExpectedDescription || identity.FragmentPath != r.ExpectedFragmentPath {
+	if identity.Name != r.Name || (r.ExpectedDescription != "" && identity.Description != r.ExpectedDescription) || identity.FragmentPath != r.ExpectedFragmentPath {
 		return errors.New("service target identity changed")
 	}
 	if (r.Operation == "start" && identity.ActiveState != "inactive") || (r.Operation != "start" && identity.ActiveState != "active") {

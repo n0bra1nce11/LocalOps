@@ -28,7 +28,7 @@ Use `github.com/mattn/go-sqlite3` v1.14.34 through `database/sql`. This adds a C
 
 Use `github.com/coreos/go-systemd/v22` v22.8.0 for system and user service inventory. The adapter opens each existing D-Bus connection on demand, lists loaded units and installed unit files, then closes it. The API exposes only normalized `.service` fields and scope status; raw D-Bus access and mutating methods are absent. Collection errors are isolated per scope. No host service operation is performed during collection or tests.
 
-Service lifecycle policy uses an exact scope/name allowlist in protected TOML, empty by default. The API requires session, Origin, CSRF, a typed operation/target phrase, and current description and unit path. Critical unit names are denied even if allowlisted. The D-Bus adapter issues only start, stop or restart with `replace` and waits for the job result. Existing user/system bus authorization is authoritative. Tests use fake buses; no host service was changed. Frontend integration is pending.
+Service lifecycle policy uses an exact scope/name allowlist in protected TOML, empty by default. The API requires session, Origin, CSRF, a typed operation/target phrase, and current unit path; it also compares description when the inventory provides one. Critical unit names are denied even if allowlisted. The D-Bus adapter issues only start, stop or restart with `replace` and waits for the job result. Existing user/system bus authorization is authoritative. Tests use fake buses; no host service was changed. The frontend shows actions only for allowlisted units with a known path.
 
 ## ADR-008 — local Docker SDK inventory
 

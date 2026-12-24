@@ -60,3 +60,10 @@ func TestServicePolicyStartRequiresInactiveTargetAndNonRoot(t *testing.T) {
 		t.Fatal("active start permitted")
 	}
 }
+
+func TestServicePolicyCanStartInstalledInactiveUnitWithUnknownDescription(t *testing.T) {
+	identity := ServiceIdentity{Name:"demo.service",Description:"Demo",FragmentPath:"/home/test/demo.service",ActiveState:"inactive"}
+	request := ServiceRequest{Scope:"user",Operation:"start",Name:identity.Name,ExpectedFragmentPath:identity.FragmentPath,Confirmation:"START user:demo.service"}
+	policy := ServicePolicy{CurrentUID:1000,Allowed:map[string]bool{"user:demo.service":true},Inspect:func(context.Context,string,string)(ServiceIdentity,error){return identity,nil},Action:func(context.Context,string,string,string)error{return nil}}
+	if err := policy.Execute(context.Background(),request); err != nil { t.Fatal(err) }
+}

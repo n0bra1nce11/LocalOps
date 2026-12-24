@@ -5,6 +5,23 @@ import App from './App';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
+it('submits a confirmed service action with session CSRF',async()=>{
+  let called=false;
+  vi.stubGlobal('fetch',vi.fn(async(input:string,init?:RequestInit)=>{
+    if(input.endsWith('/session'))return new Response(JSON.stringify({csrf:'test-csrf'}),{status:200});
+    if(input.endsWith('/settings'))return new Response(JSON.stringify({active:{listen:'127.0.0.1:9876',collection_interval:'2s',history_retention:'168h'},saved:{listen:'127.0.0.1:9876',collection_interval:'2s',history_retention:'168h'},restart_required:false,active_service_lifecycle_allowlist:['user:demo.service']}),{status:200});
+    if(input.endsWith('/services/action')){expect((init?.headers as Record<string,string>)['X-CSRF-Token']).toBe('test-csrf');called=true;return new Response('',{status:204});}
+    if(input.endsWith('/services'))return new Response(JSON.stringify({timestamp:'2026-12-24T00:00:00Z',system:{status:'available',services:[],running:0,failed:0},user:{status:'available',services:[{name:'demo.service',description:'Demo',active_state:'active',sub_state:'running',unit_file_state:'enabled',fragment_path:'/home/test/demo.service'}],running:1,failed:0}}),{status:200});
+    return new Response('',{status:503});
+  }));
+  render(<App/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Services'}));
+  fireEvent.click(await screen.findByRole('button',{name:'Stop demo.service'}));
+  fireEvent.change(screen.getByLabelText('Type STOP user:demo.service to confirm'),{target:{value:'STOP user:demo.service'}});
+  fireEvent.click(screen.getByRole('button',{name:'Confirm service action'}));
+  await waitFor(()=>expect(called).toBe(true));
+});
+
 it('submits a confirmed Docker action with session CSRF',async()=>{
   const id='0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
   let called=false;

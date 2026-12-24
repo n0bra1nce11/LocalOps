@@ -1,0 +1,19 @@
+// @vitest-environment jsdom
+import { afterEach, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import ServicePanel, { type ServiceSnapshot } from './ServicePanel';
+
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+const snapshot:ServiceSnapshot = {timestamp:'2026-12-24T00:00:00Z',system:{status:'available',running:0,failed:0,services:[]},user:{status:'available',running:1,failed:0,services:[{name:'demo.service',description:'Demo',active_state:'active',sub_state:'running',unit_file_state:'enabled',fragment_path:'/home/test/demo.service'}]}};
+
+it('requires typed confirmation for an allowlisted service',async()=>{
+  const action=vi.fn(async()=>{});
+  render(<ServicePanel snapshot={snapshot} allowedTargets={['user:demo.service']} onAction={action}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Stop demo.service'}));
+  expect((screen.getByRole('button',{name:'Confirm service action'}) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText('Type STOP user:demo.service to confirm'),{target:{value:'STOP user:demo.service'}});
+  fireEvent.click(screen.getByRole('button',{name:'Confirm service action'}));
+  await waitFor(()=>expect(action).toHaveBeenCalledOnce());
+  expect(action).toHaveBeenCalledWith({scope:'user',operation:'stop',name:'demo.service',expected_description:'Demo',expected_fragment_path:'/home/test/demo.service',confirmation:'STOP user:demo.service'});
+});

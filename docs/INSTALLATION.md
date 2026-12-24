@@ -23,7 +23,7 @@ Process termination is off by default. To enable it for a development process, a
 
 Docker lifecycle actions are also off by default. To enable start, stop and restart for a specific container, add its full 64-character ID to `docker_lifecycle_allowlist` in the protected TOML file and restart LocalOps. The Docker page requires typed confirmation. The current user must already have Docker socket access; LocalOps never changes socket permissions or groups.
 
-Systemd lifecycle API actions are off by default. Add exact `user:name.service` or `system:name.service` entries to `service_lifecycle_allowlist` and restart. The API requires typed confirmation and checks unit identity and state before requesting a D-Bus job. Existing OS authorization remains in force, and protected units are denied. Frontend controls for these actions are pending.
+Systemd lifecycle actions are off by default. Add exact `user:name.service` or `system:name.service` entries to `service_lifecycle_allowlist` and restart. The Services page requires typed confirmation and checks unit identity and state before requesting a D-Bus job. Existing OS authorization remains in force, and protected units are denied. Actions appear only when systemd reports the unit file path.
 
 ## Optional background mode
 
