@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import ServicePanel, { filterServices, type ServiceSnapshot } from './ServicePanel';
 
 const snapshot: ServiceSnapshot = { timestamp: '2026-12-24T00:00:00Z', system: { status: 'available', running: 1, failed: 1, services: [
-  { name: 'alpha.service', description: 'Alpha', active_state: 'active', sub_state: 'running', unit_file_state: 'enabled' },
+  { name: 'alpha.service', description: 'Alpha', active_state: 'active', sub_state: 'running', unit_file_state: 'enabled', uptime_seconds: 90 },
   { name: 'failed.service', description: 'Failed unit', active_state: 'failed', sub_state: 'failed', unit_file_state: 'disabled' },
 ] }, user: { status: 'permission_denied', running: 0, failed: 0, services: [] } };
 
@@ -18,4 +18,6 @@ it('shows actual scope status and failed units', () => {
   expect(html).toContain('failed.service');
   expect(html).toContain('Permission denied');
   expect(html).toContain('1 failed');
+  expect(html).toContain('90 s');
+  expect(html).toContain('Unavailable');
 });

@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -16,6 +17,7 @@ import (
 type Bus interface {
 	ListUnitsContext(context.Context) ([]dbus.UnitStatus, error)
 	ListUnitFilesContext(context.Context) ([]dbus.UnitFile, error)
+	GetUnitPropertyContext(context.Context, string, string) (*dbus.Property, error)
 	Close()
 }
 
@@ -26,6 +28,7 @@ type Service struct {
 	SubState      string `json:"sub_state"`
 	UnitFileState string `json:"unit_file_state"`
 	FragmentPath  string `json:"fragment_path"`
+	UptimeSeconds *int64 `json:"uptime_seconds"`
 }
 
 type Scope struct {
@@ -44,20 +47,26 @@ type Snapshot struct {
 type Collector struct {
 	OpenSystem func(context.Context) (Bus, error)
 	OpenUser   func(context.Context) (Bus, error)
+	Now        func() time.Time
 }
 
 func New() Collector {
 	return Collector{
 		OpenSystem: func(ctx context.Context) (Bus, error) { return dbus.NewSystemConnectionContext(ctx) },
 		OpenUser:   func(ctx context.Context) (Bus, error) { return dbus.NewUserConnectionContext(ctx) },
+		Now:        time.Now,
 	}
 }
 
 func (c Collector) List(ctx context.Context) Snapshot {
-	return Snapshot{Timestamp: time.Now().UTC(), System: collectScope(ctx, c.OpenSystem), User: collectScope(ctx, c.OpenUser)}
+	now := time.Now()
+	if c.Now != nil {
+		now = c.Now()
+	}
+	return Snapshot{Timestamp: now.UTC(), System: collectScope(ctx, c.OpenSystem, now), User: collectScope(ctx, c.OpenUser, now)}
 }
 
-func collectScope(ctx context.Context, open func(context.Context) (Bus, error)) Scope {
+func collectScope(ctx context.Context, open func(context.Context) (Bus, error), now time.Time) Scope {
 	scope := Scope{Status: "unavailable", Services: []Service{}}
 	if open == nil {
 		return scope
@@ -108,6 +117,29 @@ func collectScope(ctx context.Context, open func(context.Context) (Bus, error)) 
 		scope.Services = append(scope.Services, service)
 	}
 	sort.Slice(scope.Services, func(i, j int) bool { return scope.Services[i].Name < scope.Services[j].Name })
+	propertyCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	reads := 0
+	for i := range scope.Services {
+		if scope.Services[i].ActiveState != "active" || reads >= 64 || propertyCtx.Err() != nil {
+			continue
+		}
+		reads++
+		property, err := bus.GetUnitPropertyContext(propertyCtx, scope.Services[i].Name, "ActiveEnterTimestamp")
+		if err != nil || property == nil {
+			continue
+		}
+		microseconds, ok := property.Value.Value().(uint64)
+		if !ok || microseconds == 0 || microseconds > math.MaxInt64 {
+			continue
+		}
+		started := time.UnixMicro(int64(microseconds))
+		if started.After(now) {
+			continue
+		}
+		seconds := int64(now.Sub(started) / time.Second)
+		scope.Services[i].UptimeSeconds = &seconds
+	}
 	scope.Status = "available"
 	return scope
 }
