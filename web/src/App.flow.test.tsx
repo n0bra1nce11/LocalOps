@@ -5,6 +5,18 @@ import App from './App';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
+it('keeps the signed-in view when logout fails', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+    if (input.endsWith('/session')) return new Response(JSON.stringify({ csrf: 'test-csrf' }), { status: 200 });
+    if (input.endsWith('/logout')) return new Response('', { status: 503 });
+    return new Response('', { status: 503 });
+  }));
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Sign out failed'));
+  expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();
+});
+
 it('shows Docker denial without simulated containers', async () => {
   vi.stubGlobal('fetch', vi.fn(async (input: string) => {
     if (input.endsWith('/session')) return new Response(JSON.stringify({ csrf: 'test-csrf' }), { status: 200 });

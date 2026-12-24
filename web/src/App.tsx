@@ -46,6 +46,7 @@ export default function App() {
   const [csrf, setCSRF] = useState('');
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState('');
+  const [signOutError, setSignOutError] = useState('');
   const [page, setPage] = useState<Page>('Overview');
   const [collapsed, setCollapsed] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>(() => typeof localStorage === 'undefined' ? 'dark' : localStorage.getItem('localops-theme') === 'light' ? 'light' : 'dark');
@@ -143,8 +144,12 @@ export default function App() {
     catch { setPassword(''); setAuthError('Sign in failed. Check your passphrase or wait before trying again.'); }
   };
   const signOut = async () => {
-    try { await fetch('/api/v1/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf } }); }
-    finally { setAuth('signed_out'); setCSRF(''); setSystem(null); setSockets([]); setPortsLoaded(false); setProcesses([]); setProcessesLoaded(false); setMounts([]); setInterfaces([]); setEvents([]); setActivityLoaded(false); setServices(null); setDocker(null); setHistory([]); setPage('Overview'); }
+    setSignOutError('');
+    try {
+      const response = await fetch('/api/v1/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf } });
+      if (!response.ok && response.status !== 401) throw new Error('logout failed');
+      setAuth('signed_out'); setCSRF(''); setSystem(null); setSockets([]); setPortsLoaded(false); setProcesses([]); setProcessesLoaded(false); setMounts([]); setInterfaces([]); setEvents([]); setActivityLoaded(false); setServices(null); setDocker(null); setHistory([]); setPage('Overview');
+    } catch { setSignOutError('Sign out failed. Try again.'); }
   };
 
   if (auth === 'checking') return <main className="auth-screen"><div className="auth-card"><span className="brand-mark"><Activity size={22} /></span><h1>LocalOps</h1><p>Checking your local session…</p></div></main>;
@@ -159,6 +164,7 @@ export default function App() {
     </aside>
     <main className="workspace"><header className="topbar"><div><div className="eyebrow">LOCAL MACHINE / {page.toUpperCase()}</div><h1>{page}</h1></div><div className="top-actions"><span className="host-chip">{system?.hostname ?? 'Loading host'}</span><button className="icon-button" aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button><button className="button secondary" onClick={() => void signOut()}>Sign out</button></div></header>
       <div className="content"><div className="status-row"><span className={`status-dot ${systemError || stale ? 'degraded' : ''}`} />{systemError ? systemError : stale ? 'Data is stale' : system ? `Live data · updated ${new Date(system.timestamp).toLocaleTimeString()}` : 'Loading live data…'}</div>
+        {signOutError && <p role="alert" className="error">{signOutError}</p>}
         {page === 'Overview' && <><div className="intro"><div><h2>Machine at a glance</h2><p>Live readings from this Linux host.</p></div><span className="pill">Refreshes every 2 seconds</span></div>{system ? <SystemPanel snapshot={system} /> : <div className="panel empty">{systemError || 'Loading system metrics…'}</div>}<div className="overview-grid"><button className="panel link-panel" onClick={() => setPage('Ports')}><Plug size={20} /><strong>Listening ports</strong><span>{portsLoaded ? sockets.filter((s) => s.state === 'LISTEN').length : '—'}</span><small>{portsError || 'Open port inventory →'}</small></button><button className="panel link-panel" onClick={() => setPage('System')}><Cpu size={20} /><strong>System details</strong><span>{system ? formatBytes(system.memory_total_bytes) : '—'}</span><small>Open system metrics →</small></button></div><HistoryChart points={history} memoryTotalBytes={system?.memory_total_bytes ?? null} /><OverviewExtras processes={processes} events={events} processesLoaded={processesLoaded} activityLoaded={activityLoaded} processError={processError} activityError={activityError} go={setPage} /></>}
         {page === 'System' && (system ? <><SystemPanel snapshot={system} showCores /><HistoryChart points={history} memoryTotalBytes={system.memory_total_bytes} /></> : <div className="panel empty">{systemError || 'Loading system metrics…'}</div>)}
         {page === 'Ports' && <>{portsError && <p role="alert" className="error">{portsError}</p>}<PortsPanel sockets={sockets} /></>}

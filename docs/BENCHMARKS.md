@@ -1,3 +1,13 @@
 # Benchmarks
 
-Targets: backend idle CPU below 1%, backend idle RSS below 50 MB where practical, initial local dashboard load below 2 seconds, 2-second default refresh and 7-day history. **No measurements have been made.** Record hardware, kernel, load, build hash, sampling duration, method and actual values before claims.
+Targets: backend idle CPU below 1%, backend idle RSS below 50 MB where practical, initial local dashboard load below 2 seconds, 2-second default refresh and 7-day history. These are engineering targets; one observation is not a sustained guarantee.
+
+## Baseline, 2026-12-24
+
+- **Environment:** Kali Linux, kernel `7.1.5+kali-amd64`, x86_64, Intel Core i7-11800H (8 physical cores / 16 threads). Go 1.26.12, production frontend embedded, 16 MiB executable. Source corresponds to the development tree after `33f645c` plus the sign-out fix. The process ran unprivileged on `127.0.0.1:18885`, used a disposable state directory, the default two-second collector interval and seven-day retention, and had no active browser client.
+- **Method:** `python3 scripts/benchmark_idle.py <pid> --seconds 15` sampled `/proc/<pid>/stat` CPU ticks over 15.00 seconds and `/proc/<pid>/status` RSS at one-second intervals after startup. CPU is percentage of one logical core; peak RSS is the largest sampled value. The run occurred on an otherwise normally used workstation; background load was not controlled.
+- **Observed idle CPU:** 0.133% of one logical core over 15.00 seconds.
+- **Observed peak RSS:** 21.57 MiB sampled over the same interval.
+- **Local static transfer:** Warm-cache `curl` requests returned HTTP 200 for HTML (363 bytes, 0.001958 s), JS (580,621 bytes, 0.002000 s) and CSS (13,594 bytes, 0.002398 s). These are HTTP transfer times, not browser rendering or initial dashboard load. The two-second load target remains unmeasured.
+
+Repeat these measurements on a quiet reference machine and under a connected dashboard before release. The current measurements only establish an initial idle baseline.
