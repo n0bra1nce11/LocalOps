@@ -318,6 +318,39 @@ func TestDockerStatsRequiresSessionAndFullID(t *testing.T) {
 	}
 }
 
+func TestDockerLogsRequiresSessionAndFullID(t *testing.T) {
+	const id = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	path := filepath.Join(t.TempDir(), "credential.json")
+	if err := auth.Create(path, "correct horse battery staple"); err != nil {
+		t.Fatal(err)
+	}
+	cred, err := auth.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	called := 0
+	h := NewWithAuth("127.0.0.1:9876", auth.NewManager(cred), Sources{DockerLogs: func(_ context.Context, target string) (docker.Logs, error) {
+		called++
+		if target != id {
+			t.Fatalf("target=%q", target)
+		}
+		return docker.Logs{ID: id, Text: "hello\n"}, nil
+	}})
+	endpoint := "/api/v1/docker/logs?id=" + id
+	if got := request(h, "GET", endpoint, "", "", nil, "").Code; got != 401 {
+		t.Fatalf("anonymous=%d", got)
+	}
+	login := request(h, "POST", "/api/v1/login", "http://127.0.0.1:9876", `{"password":"correct horse battery staple"}`, nil, "")
+	cookies := login.Result().Cookies()
+	if got := request(h, "GET", "/api/v1/docker/logs?id=short", "", "", cookies, "").Code; got != 400 {
+		t.Fatalf("short=%d", got)
+	}
+	response := request(h, "GET", endpoint, "", "", cookies, "")
+	if response.Code != 200 || called != 1 || !strings.Contains(response.Body.String(), `"text":"hello\n"`) {
+		t.Fatalf("response=%d body=%s called=%d", response.Code, response.Body.String(), called)
+	}
+}
+
 func TestServicesRouteRequiresSessionAndReportsUnavailableScope(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "credential.json")
 	if err := auth.Create(path, "correct horse battery staple"); err != nil {

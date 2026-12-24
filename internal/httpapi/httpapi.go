@@ -38,6 +38,7 @@ type ActivityReader func(context.Context, string, int) ([]store.Event, error)
 type ServiceCollector func(context.Context) services.Snapshot
 type DockerCollector func(context.Context) docker.Snapshot
 type DockerStatsCollector func(context.Context, string) (docker.Stats, error)
+type DockerLogsCollector func(context.Context, string) (docker.Logs, error)
 type AuditWriter func(context.Context, store.Event) error
 type SettingsReader func(context.Context) (config.SettingsView, error)
 type SettingsWriter func(context.Context, config.Preferences) (config.SettingsView, error)
@@ -56,6 +57,7 @@ type Sources struct {
 	Services         ServiceCollector
 	Docker           DockerCollector
 	DockerStats      DockerStatsCollector
+	DockerLogs       DockerLogsCollector
 	Audit            AuditWriter
 	SettingsRead     SettingsReader
 	SettingsWrite    SettingsWriter
@@ -86,6 +88,39 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		_, _ = w.Write([]byte("{\"status\":\"ok\"}\n"))
 	})
 	if manager != nil {
+		if sources.DockerLogs != nil {
+			mux.HandleFunc("/api/v1/docker/logs", func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet {
+					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					return
+				}
+				cookie, err := r.Cookie("localops_session")
+				if err != nil {
+					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				if _, ok := manager.Session(cookie.Value); !ok {
+					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				query := r.URL.Query()
+				id := query.Get("id")
+				if len(query) != 1 || len(query["id"]) != 1 || !management.ValidDockerID(id) {
+					http.Error(w, "invalid Docker ID", http.StatusBadRequest)
+					return
+				}
+				ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+				defer cancel()
+				logs, err := sources.DockerLogs(ctx, id)
+				if err != nil {
+					http.Error(w, "Docker logs unavailable", http.StatusServiceUnavailable)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.Header().Set("Cache-Control", "no-store")
+				_ = json.NewEncoder(w).Encode(logs)
+			})
+		}
 		if sources.DockerStats != nil {
 			mux.HandleFunc("/api/v1/docker/stats", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet {

@@ -5,6 +5,22 @@ import App from './App';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
+it('requests container logs only after the user opens them',async()=>{
+  const id='0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+  let calls=0;
+  vi.stubGlobal('fetch',vi.fn(async(input:string)=>{
+    if(input.endsWith('/session'))return new Response(JSON.stringify({csrf:'test-csrf'}),{status:200});
+    if(input.endsWith('/docker/logs?id='+id)){calls++;return new Response(JSON.stringify({id,text:'hello\n',truncated:false}),{status:200});}
+    if(input.endsWith('/docker'))return new Response(JSON.stringify({timestamp:'2026-12-24T00:00:00Z',status:'available',running:1,containers:[{id,name:'web',image:'web:latest',created_at:'2026-12-24T00:00:00Z',state:'running',health:null,compose_project:'',ports:[]}],networks_status:'available',networks:[],volumes_status:'available',volumes:[]}),{status:200});
+    return new Response('',{status:503});
+  }));
+  render(<App/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Docker'}));
+  expect(calls).toBe(0);
+  fireEvent.click(await screen.findByRole('button',{name:'View logs for web'}));
+  await waitFor(()=>expect(calls).toBe(1));
+});
+
 it('requests container stats only after the user opens them',async()=>{
   const id='0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
   let statsCalls=0;

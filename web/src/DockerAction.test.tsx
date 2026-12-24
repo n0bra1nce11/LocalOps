@@ -27,3 +27,13 @@ it('loads actual container resource stats on demand',async()=>{
   expect(await screen.findByText('12.5% CPU')).toBeTruthy();
   expect(screen.getByText('50% memory')).toBeTruthy();
 });
+
+it('loads a bounded log tail on demand and can hide it',async()=>{
+  const readLogs=vi.fn(async()=>({id,text:'hello\nerror\n',truncated:false}));
+  render(<DockerPanel snapshot={snapshot} onLogs={readLogs}/>);
+  fireEvent.click(screen.getByRole('button',{name:'View logs for web'}));
+  await waitFor(()=>expect(readLogs).toHaveBeenCalledWith(id));
+  expect(await screen.findByText((_,node)=>node?.tagName==='PRE' && node.textContent==='hello\nerror\n')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Hide container logs'}));
+  expect(screen.queryByText((_,node)=>node?.tagName==='PRE' && node.textContent==='hello\nerror\n')).toBeNull();
+});
