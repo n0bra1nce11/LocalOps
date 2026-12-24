@@ -11,11 +11,13 @@ import (
 type fakeBus struct {
 	units []dbus.UnitStatus
 	files []dbus.UnitFile
-	err error
+	err   error
 }
 
 func (f fakeBus) ListUnitsContext(context.Context) ([]dbus.UnitStatus, error) { return f.units, f.err }
-func (f fakeBus) ListUnitFilesContext(context.Context) ([]dbus.UnitFile, error) { return f.files, f.err }
+func (f fakeBus) ListUnitFilesContext(context.Context) ([]dbus.UnitFile, error) {
+	return f.files, f.err
+}
 func (f fakeBus) Close() {}
 
 func TestCollectMergesLoadedAndInstalledServices(t *testing.T) {
@@ -36,7 +38,7 @@ func TestCollectMergesLoadedAndInstalledServices(t *testing.T) {
 	if len(got.System.Services) != 3 || got.System.Running != 1 || got.System.Failed != 1 {
 		t.Fatalf("system = %+v", got.System)
 	}
-	if got.System.Services[0].Name != "alpha.service" || got.System.Services[0].UnitFileState != "enabled" {
+	if got.System.Services[0].Name != "alpha.service" || got.System.Services[0].UnitFileState != "enabled" || got.System.Services[0].FragmentPath != "/etc/systemd/system/alpha.service" {
 		t.Fatalf("alpha = %+v", got.System.Services[0])
 	}
 	if got.System.Services[2].ActiveState != "inactive" || got.System.Services[2].UnitFileState != "disabled" {

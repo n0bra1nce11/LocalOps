@@ -233,3 +233,32 @@ func TestDockerAllowlistLoadsAndSurvivesSettingsSave(t *testing.T) {
 		t.Fatal("invalid Docker ID accepted")
 	}
 }
+
+func TestServiceAllowlistLoadsRejectsUnsafeEntriesAndSurvivesSave(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "localops", "config.toml")
+	if err := os.Mkdir(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("service_lifecycle_allowlist = ['user:demo.service']\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Parse([]string{"-config", path})
+	if err != nil || len(cfg.ServiceLifecycleAllowlist) != 1 || cfg.ServiceLifecycleAllowlist[0] != "user:demo.service" {
+		t.Fatalf("config=%+v err=%v", cfg, err)
+	}
+	if err := Save(path, Preferences{Listen: "127.0.0.1:9876", CollectionInterval: "2s", HistoryRetention: "168h"}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = Parse([]string{"-config", path})
+	if err != nil || len(cfg.ServiceLifecycleAllowlist) != 1 {
+		t.Fatalf("saved config=%+v err=%v", cfg, err)
+	}
+	for _, value := range []string{"system:dbus.service", "user:../demo.service", "user:demo.service', 'user:demo.service"} {
+		if err := os.WriteFile(path, []byte("service_lifecycle_allowlist = ['"+value+"']\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Parse([]string{"-config", path}); err == nil {
+			t.Fatalf("accepted %q", value)
+		}
+	}
+}

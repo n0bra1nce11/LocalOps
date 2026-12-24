@@ -21,7 +21,9 @@ Settings can be saved from the authenticated dashboard. They create `${XDG_CONFI
 
 Process termination is off by default. To enable it for a development process, add its exact procfs name to `process_termination_allowlist` in the protected TOML file, then restart LocalOps. The Processes page will offer a typed confirmation for matching names. Only a process owned by the current unprivileged user can be signaled, and the server rechecks its identity through a pidfd. Do not add system process names.
 
-Docker lifecycle actions are also off by default. To enable start, stop and restart for a specific container, add its full 64-character ID to `docker_lifecycle_allowlist` in the protected TOML file and restart LocalOps. The Docker page requires typed confirmation. The current user must already have Docker socket access; LocalOps never changes socket permissions or groups. Service lifecycle actions are not yet implemented.
+Docker lifecycle actions are also off by default. To enable start, stop and restart for a specific container, add its full 64-character ID to `docker_lifecycle_allowlist` in the protected TOML file and restart LocalOps. The Docker page requires typed confirmation. The current user must already have Docker socket access; LocalOps never changes socket permissions or groups.
+
+Systemd lifecycle API actions are off by default. Add exact `user:name.service` or `system:name.service` entries to `service_lifecycle_allowlist` and restart. The API requires typed confirmation and checks unit identity and state before requesting a D-Bus job. Existing OS authorization remains in force, and protected units are denied. Frontend controls for these actions are pending.
 
 ## Optional background mode
 

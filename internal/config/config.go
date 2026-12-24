@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -22,6 +23,7 @@ type Config struct {
 	ConfigPath                  string
 	ProcessTerminationAllowlist []string
 	DockerLifecycleAllowlist    []string
+	ServiceLifecycleAllowlist   []string
 }
 
 type Preferences struct {
@@ -36,6 +38,7 @@ type SettingsView struct {
 	RestartRequired                   bool        `json:"restart_required"`
 	ActiveProcessTerminationAllowlist []string    `json:"active_process_termination_allowlist"`
 	ActiveDockerLifecycleAllowlist    []string    `json:"active_docker_lifecycle_allowlist"`
+	ActiveServiceLifecycleAllowlist   []string    `json:"active_service_lifecycle_allowlist"`
 }
 
 func View(cfg Config) (SettingsView, error) {
@@ -63,7 +66,8 @@ func View(cfg Config) (SettingsView, error) {
 	saved.HistoryRetention = retention.String()
 	allowlist := append([]string{}, cfg.ProcessTerminationAllowlist...)
 	dockerAllowlist := append([]string{}, cfg.DockerLifecycleAllowlist...)
-	return SettingsView{Active: active, Saved: saved, RestartRequired: active != saved, ActiveProcessTerminationAllowlist: allowlist, ActiveDockerLifecycleAllowlist: dockerAllowlist}, nil
+	serviceAllowlist := append([]string{}, cfg.ServiceLifecycleAllowlist...)
+	return SettingsView{Active: active, Saved: saved, RestartRequired: active != saved, ActiveProcessTerminationAllowlist: allowlist, ActiveDockerLifecycleAllowlist: dockerAllowlist, ActiveServiceLifecycleAllowlist: serviceAllowlist}, nil
 }
 
 func (c Config) Preferences() Preferences {
@@ -109,6 +113,7 @@ func Parse(args []string) (Config, error) {
 	}
 	cfg.ProcessTerminationAllowlist = configured.ProcessTerminationAllowlist
 	cfg.DockerLifecycleAllowlist = configured.DockerLifecycleAllowlist
+	cfg.ServiceLifecycleAllowlist = configured.ServiceLifecycleAllowlist
 	visited := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { visited[f.Name] = true })
 	if configured.Listen != "" && !visited["listen"] {
@@ -133,6 +138,17 @@ func Parse(args []string) (Config, error) {
 }
 
 func validate(cfg Config) error {
+	if len(cfg.ServiceLifecycleAllowlist) > 64 {
+		return errors.New("too many service allowlist entries")
+	}
+	serviceEntries := map[string]bool{}
+	for _, entry := range cfg.ServiceLifecycleAllowlist {
+		parts := strings.SplitN(entry, ":", 2)
+		if len(parts) != 2 || (parts[0] != "user" && parts[0] != "system") || !serviceNamePattern.MatchString(parts[1]) || serviceEntries[entry] || protectedServiceName(parts[1]) {
+			return errors.New("invalid service allowlist entry")
+		}
+		serviceEntries[entry] = true
+	}
 	if len(cfg.DockerLifecycleAllowlist) > 64 {
 		return errors.New("too many Docker allowlist entries")
 	}
@@ -175,6 +191,18 @@ func validate(cfg Config) error {
 		return errors.New("state directory must be absolute")
 	}
 	return nil
+}
+
+var serviceNamePattern = regexp.MustCompile(`^[A-Za-z0-9_.@:-]{1,128}\.service$`)
+
+func protectedServiceName(name string) bool {
+	lower := strings.ToLower(name)
+	for _, prefix := range []string{"systemd-", "dbus", "polkit", "ssh.", "sshd.", "networkmanager", "networking.", "docker.", "containerd.", "localops.", "display-manager.", "gdm.", "lightdm.", "sddm.", "getty@", "user@", "login."} {
+		if strings.HasPrefix(lower, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 func validDockerID(id string) bool {
@@ -235,7 +263,7 @@ func Save(path string, p Preferences) error {
 		return err
 	}
 	defer os.Remove(file.Name())
-	if err := toml.NewEncoder(file).Encode(fileConfig{Listen: p.Listen, CollectionInterval: p.CollectionInterval, HistoryRetention: p.HistoryRetention, ProcessTerminationAllowlist: previous.ProcessTerminationAllowlist, DockerLifecycleAllowlist: previous.DockerLifecycleAllowlist}); err != nil {
+	if err := toml.NewEncoder(file).Encode(fileConfig{Listen: p.Listen, CollectionInterval: p.CollectionInterval, HistoryRetention: p.HistoryRetention, ProcessTerminationAllowlist: previous.ProcessTerminationAllowlist, DockerLifecycleAllowlist: previous.DockerLifecycleAllowlist, ServiceLifecycleAllowlist: previous.ServiceLifecycleAllowlist}); err != nil {
 		file.Close()
 		return err
 	}
@@ -262,6 +290,7 @@ type fileConfig struct {
 	HistoryRetention            string   `toml:"history_retention"`
 	ProcessTerminationAllowlist []string `toml:"process_termination_allowlist"`
 	DockerLifecycleAllowlist    []string `toml:"docker_lifecycle_allowlist"`
+	ServiceLifecycleAllowlist   []string `toml:"service_lifecycle_allowlist"`
 }
 
 func readFile(path string) (fileConfig, error) {

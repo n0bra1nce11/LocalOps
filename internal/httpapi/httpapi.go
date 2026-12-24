@@ -42,6 +42,7 @@ type SettingsReader func(context.Context) (config.SettingsView, error)
 type SettingsWriter func(context.Context, config.Preferences) (config.SettingsView, error)
 type ProcessTerminator func(context.Context, management.ProcessRequest) error
 type DockerAction func(context.Context, management.DockerRequest) error
+type ServiceAction func(context.Context, management.ServiceRequest) error
 
 type Sources struct {
 	System           SystemCollector
@@ -58,6 +59,7 @@ type Sources struct {
 	SettingsWrite    SettingsWriter
 	TerminateProcess ProcessTerminator
 	DockerAction     DockerAction
+	ServiceAction    ServiceAction
 }
 
 // New exposes only non-sensitive endpoints until session authentication is ready.
@@ -82,6 +84,62 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		_, _ = w.Write([]byte("{\"status\":\"ok\"}\n"))
 	})
 	if manager != nil {
+		if sources.ServiceAction != nil {
+			mux.HandleFunc("/api/v1/services/action", func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodPost {
+					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					return
+				}
+				cookie, err := r.Cookie("localops_session")
+				if err != nil {
+					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				csrf, ok := manager.Session(cookie.Value)
+				if !ok {
+					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				if r.Header.Get("Origin") != "http://"+listen || subtle.ConstantTimeCompare([]byte(csrf), []byte(r.Header.Get("X-CSRF-Token"))) != 1 {
+					http.Error(w, "forbidden", http.StatusForbidden)
+					return
+				}
+				decoder := json.NewDecoder(io.LimitReader(r.Body, 4097))
+				decoder.DisallowUnknownFields()
+				var request management.ServiceRequest
+				if err := decoder.Decode(&request); err != nil {
+					http.Error(w, "invalid request", http.StatusBadRequest)
+					return
+				}
+				var extra any
+				if err := decoder.Decode(&extra); err != io.EOF || !management.ValidServiceRequest(request) {
+					http.Error(w, "invalid service action", http.StatusBadRequest)
+					return
+				}
+				if sources.Audit == nil {
+					http.Error(w, "audit unavailable", http.StatusServiceUnavailable)
+					return
+				}
+				ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+				defer cancel()
+				target := request.Scope + ":" + request.Name
+				if err := sources.Audit(ctx, store.Event{At: time.Now().UTC(), Type: "action_request", Module: "services", Outcome: request.Operation, Target: target}); err != nil {
+					http.Error(w, "audit unavailable", http.StatusServiceUnavailable)
+					return
+				}
+				if err := sources.ServiceAction(ctx, request); err != nil {
+					if auditErr := sources.Audit(ctx, store.Event{At: time.Now().UTC(), Type: "action_outcome", Module: "services", Outcome: "denied", Target: target}); auditErr != nil {
+						slog.Error("service action audit failed", "error", auditErr)
+					}
+					http.Error(w, "service action denied", http.StatusForbidden)
+					return
+				}
+				if err := sources.Audit(ctx, store.Event{At: time.Now().UTC(), Type: "action_outcome", Module: "services", Outcome: "ok", Target: target}); err != nil {
+					slog.Error("service action audit failed", "error", err)
+				}
+				w.WriteHeader(http.StatusNoContent)
+			})
+		}
 		if sources.DockerAction != nil {
 			mux.HandleFunc("/api/v1/docker/action", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodPost {

@@ -25,6 +25,7 @@ type Service struct {
 	ActiveState   string `json:"active_state"`
 	SubState      string `json:"sub_state"`
 	UnitFileState string `json:"unit_file_state"`
+	FragmentPath  string `json:"fragment_path"`
 }
 
 type Scope struct {
@@ -36,8 +37,8 @@ type Scope struct {
 
 type Snapshot struct {
 	Timestamp time.Time `json:"timestamp"`
-	System    Scope      `json:"system"`
-	User      Scope      `json:"user"`
+	System    Scope     `json:"system"`
+	User      Scope     `json:"user"`
 }
 
 type Collector struct {
@@ -48,7 +49,7 @@ type Collector struct {
 func New() Collector {
 	return Collector{
 		OpenSystem: func(ctx context.Context) (Bus, error) { return dbus.NewSystemConnectionContext(ctx) },
-		OpenUser: func(ctx context.Context) (Bus, error) { return dbus.NewUserConnectionContext(ctx) },
+		OpenUser:   func(ctx context.Context) (Bus, error) { return dbus.NewUserConnectionContext(ctx) },
 	}
 }
 
@@ -94,6 +95,7 @@ func collectScope(ctx context.Context, open func(context.Context) (Bus, error)) 
 			service = Service{Name: name, ActiveState: "inactive", SubState: "unknown"}
 		}
 		service.UnitFileState = file.Type
+		service.FragmentPath = file.Path
 		byName[name] = service
 	}
 	for _, service := range byName {

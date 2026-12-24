@@ -236,6 +236,55 @@ func TestDockerActionRouteAllowsOnlyConfirmedNarrowOperations(t *testing.T) {
 	}
 }
 
+func TestServiceActionRouteRequiresSessionCSRFAndConfirmation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "credential.json")
+	if err := auth.Create(path, "correct horse battery staple"); err != nil {
+		t.Fatal(err)
+	}
+	cred, err := auth.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	called := 0
+	h := NewWithAuth("127.0.0.1:9876", auth.NewManager(cred), Sources{ServiceAction: func(_ context.Context, r management.ServiceRequest) error {
+		called++
+		if r.Operation != "stop" || r.Name != "demo.service" {
+			t.Fatalf("action=%+v", r)
+		}
+		return nil
+	}, Audit: func(context.Context, store.Event) error { return nil }})
+	valid := `{"scope":"user","operation":"stop","name":"demo.service","expected_description":"Demo","expected_fragment_path":"/home/test/demo.service","confirmation":"STOP user:demo.service"}`
+	endpoint := "/api/v1/services/action"
+	origin := "http://127.0.0.1:9876"
+	if got := request(h, "POST", endpoint, origin, valid, nil, "").Code; got != 401 {
+		t.Fatalf("anonymous=%d", got)
+	}
+	login := request(h, "POST", "/api/v1/login", origin, `{"password":"correct horse battery staple"}`, nil, "")
+	var session struct {
+		CSRF string `json:"csrf"`
+	}
+	if err := json.Unmarshal(login.Body.Bytes(), &session); err != nil {
+		t.Fatal(err)
+	}
+	cookies := login.Result().Cookies()
+	if got := request(h, "POST", endpoint, "", valid, cookies, session.CSRF).Code; got != 403 {
+		t.Fatalf("origin=%d", got)
+	}
+	if got := request(h, "POST", endpoint, origin, valid, cookies, "bad").Code; got != 403 {
+		t.Fatalf("csrf=%d", got)
+	}
+	bad := strings.Replace(valid, `"stop"`, `"disable"`, 1)
+	if got := request(h, "POST", endpoint, origin, bad, cookies, session.CSRF).Code; got != 400 {
+		t.Fatalf("invalid=%d", got)
+	}
+	if called != 0 {
+		t.Fatalf("called=%d", called)
+	}
+	if got := request(h, "POST", endpoint, origin, valid, cookies, session.CSRF).Code; got != 204 || called != 1 {
+		t.Fatalf("valid=%d called=%d", got, called)
+	}
+}
+
 func TestServicesRouteRequiresSessionAndReportsUnavailableScope(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "credential.json")
 	if err := auth.Create(path, "correct horse battery staple"); err != nil {

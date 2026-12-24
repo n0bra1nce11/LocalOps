@@ -10,3 +10,6 @@ process_termination_allowlist = []
 
 # Full 64-character Docker container IDs only. Empty disables lifecycle actions.
 docker_lifecycle_allowlist = []
+
+# Explicit scope:name pairs. Empty disables systemd lifecycle actions.
+service_lifecycle_allowlist = []
