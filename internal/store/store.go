@@ -1,0 +1,174 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	_ "github.com/mattn/go-sqlite3"
+)
+
+type Store struct{ db *sql.DB }
+
+type MetricSample struct {
+	At              time.Time `json:"at"`
+	CPUPercent      *float64  `json:"cpu_percent"`
+	MemoryUsedBytes uint64    `json:"memory_used_bytes"`
+	SwapUsedBytes   uint64    `json:"swap_used_bytes"`
+}
+
+type Event struct {
+	At      time.Time `json:"at"`
+	Type    string    `json:"type"`
+	Module  string    `json:"module"`
+	Outcome string    `json:"outcome"`
+	Target  string    `json:"target,omitempty"`
+}
+
+func Open(path string) (*Store, error) {
+	if !filepath.IsAbs(path) {
+		return nil, errors.New("database path must be absolute")
+	}
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return nil, err
+	}
+	dirInfo, err := os.Lstat(dir)
+	if err != nil {
+		return nil, err
+	}
+	if !dirInfo.IsDir() || dirInfo.Mode().Perm() != 0700 {
+		return nil, errors.New("state directory must be mode 0700")
+	}
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		file, createErr := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if createErr != nil {
+			return nil, createErr
+		}
+		if err := file.Close(); err != nil {
+			return nil, err
+		}
+	} else if err != nil {
+		return nil, err
+	} else if !info.Mode().IsRegular() || info.Mode().Perm() != 0600 {
+		return nil, errors.New("database file must be regular and mode 0600")
+	}
+	uri := url.URL{Scheme: "file", Path: path, RawQuery: "_busy_timeout=5000&_foreign_keys=on&_journal_mode=WAL"}
+	db, err := sql.Open("sqlite3", uri.String())
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := db.PingContext(ctx); err != nil {
+		db.Close()
+		return nil, err
+	}
+	for _, statement := range []string{
+		`CREATE TABLE IF NOT EXISTS metrics (at_ms INTEGER PRIMARY KEY, cpu_percent REAL, memory_used_bytes INTEGER NOT NULL, swap_used_bytes INTEGER NOT NULL)`,
+		`CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, at_ms INTEGER NOT NULL, type TEXT NOT NULL, module TEXT NOT NULL, outcome TEXT NOT NULL, target TEXT NOT NULL DEFAULT '')`,
+		`CREATE INDEX IF NOT EXISTS events_at ON events(at_ms)`,
+		`CREATE INDEX IF NOT EXISTS events_module_at ON events(module,at_ms)`,
+		`PRAGMA user_version=1`,
+	} {
+		if _, err := db.ExecContext(ctx, statement); err != nil {
+			db.Close()
+			return nil, fmt.Errorf("migration: %w", err)
+		}
+	}
+	return &Store{db: db}, nil
+}
+
+func (s *Store) Close() error { return s.db.Close() }
+
+func (s *Store) AppendMetric(ctx context.Context, sample MetricSample) error {
+	if sample.At.IsZero() {
+		return errors.New("metric timestamp required")
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO metrics(at_ms,cpu_percent,memory_used_bytes,swap_used_bytes) VALUES(?,?,?,?) ON CONFLICT(at_ms) DO UPDATE SET cpu_percent=excluded.cpu_percent,memory_used_bytes=excluded.memory_used_bytes,swap_used_bytes=excluded.swap_used_bytes`, sample.At.UnixMilli(), sample.CPUPercent, sample.MemoryUsedBytes, sample.SwapUsedBytes)
+	return err
+}
+
+func (s *Store) History(ctx context.Context, since time.Time, limit int) ([]MetricSample, error) {
+	if limit < 1 || limit > 10000 {
+		return nil, errors.New("limit must be 1..10000")
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT at_ms,cpu_percent,memory_used_bytes,swap_used_bytes FROM metrics WHERE at_ms>=? ORDER BY at_ms ASC LIMIT ?`, since.UnixMilli(), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := make([]MetricSample, 0)
+	for rows.Next() {
+		var at int64
+		var cpu sql.NullFloat64
+		var item MetricSample
+		if err := rows.Scan(&at, &cpu, &item.MemoryUsedBytes, &item.SwapUsedBytes); err != nil {
+			return nil, err
+		}
+		item.At = time.UnixMilli(at).UTC()
+		if cpu.Valid {
+			item.CPUPercent = &cpu.Float64
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
+func (s *Store) RecordEvent(ctx context.Context, event Event) error {
+	if event.At.IsZero() {
+		return errors.New("event timestamp required")
+	}
+	if !map[string]bool{"startup": true, "shutdown": true, "module_error": true, "action_request": true, "action_outcome": true, "authorization_failure": true, "config_change": true}[event.Type] {
+		return errors.New("invalid event type")
+	}
+	if event.Module == "" || len(event.Module) > 64 || event.Outcome == "" || len(event.Outcome) > 64 || len(event.Target) > 256 || strings.ContainsAny(event.Module+event.Outcome+event.Target, "\r\n\x00") {
+		return errors.New("invalid event fields")
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO events(at_ms,type,module,outcome,target) VALUES(?,?,?,?,?)`, event.At.UnixMilli(), event.Type, event.Module, event.Outcome, event.Target)
+	return err
+}
+
+func (s *Store) Events(ctx context.Context, module string, limit int) ([]Event, error) {
+	if limit < 1 || limit > 1000 {
+		return nil, errors.New("limit must be 1..1000")
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT at_ms,type,module,outcome,target FROM events WHERE (?='' OR module=?) ORDER BY at_ms DESC,id DESC LIMIT ?`, module, module, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := make([]Event, 0)
+	for rows.Next() {
+		var at int64
+		var item Event
+		if err := rows.Scan(&at, &item.Type, &item.Module, &item.Outcome, &item.Target); err != nil {
+			return nil, err
+		}
+		item.At = time.UnixMilli(at).UTC()
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
+func (s *Store) Prune(ctx context.Context, before time.Time) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, table := range []string{"metrics", "events"} {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE at_ms<?", before.UnixMilli()); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}

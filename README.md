@@ -6,7 +6,7 @@ LocalOps is an in-development, local-first Linux operations dashboard for Kali a
 
 ## Development
 
-Requires Go 1.26 and Node 20 or newer in the current workspace. No host service installation is performed by the build. The checked-in frontend build allows direct Go builds; `make build` refreshes the frontend before compiling.
+Requires Go 1.26, Node 20+, npm, and a C compiler for the SQLite driver. No host service installation is performed by the build. The checked-in frontend build allows direct Go builds; `make build` refreshes the frontend before compiling.
 
 ```sh
 cd web && npm ci && cd ..
