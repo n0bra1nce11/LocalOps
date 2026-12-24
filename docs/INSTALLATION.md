@@ -19,7 +19,9 @@ The passphrase is read from a pipe and is never a command-line argument. Use at 
 
 Settings can be saved from the authenticated dashboard. They create `${XDG_CONFIG_HOME:-$HOME/.config}/localops/config.toml` with mode 0600 in a mode-0700 directory. Alternatively, copy `packaging/config.example.toml` manually and set those permissions. `-config /absolute/path` selects another TOML file. Saved port, collection interval and retention changes apply on restart; explicit CLI flags override the file. A changed port also changes the dashboard URL.
 
-Process termination is off by default. To enable it for a development process, add its exact procfs name to `process_termination_allowlist` in the protected TOML file, then restart LocalOps. The Processes page will offer a typed confirmation for matching names. Only a process owned by the current unprivileged user can be signaled, and the server rechecks its identity through a pidfd. Do not add system process names. Docker and service lifecycle actions are not yet implemented.
+Process termination is off by default. To enable it for a development process, add its exact procfs name to `process_termination_allowlist` in the protected TOML file, then restart LocalOps. The Processes page will offer a typed confirmation for matching names. Only a process owned by the current unprivileged user can be signaled, and the server rechecks its identity through a pidfd. Do not add system process names.
+
+Docker lifecycle actions are also off by default. To enable start, stop and restart for a specific container, add its full 64-character ID to `docker_lifecycle_allowlist` in the protected TOML file and restart LocalOps. The Docker page requires typed confirmation. The current user must already have Docker socket access; LocalOps never changes socket permissions or groups. Service lifecycle actions are not yet implemented.
 
 ## Optional background mode
 

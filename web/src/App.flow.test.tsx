@@ -5,6 +5,24 @@ import App from './App';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
+it('submits a confirmed Docker action with session CSRF',async()=>{
+  const id='0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+  let called=false;
+  vi.stubGlobal('fetch',vi.fn(async(input:string,init?:RequestInit)=>{
+    if(input.endsWith('/session'))return new Response(JSON.stringify({csrf:'test-csrf'}),{status:200});
+    if(input.endsWith('/settings'))return new Response(JSON.stringify({active:{listen:'127.0.0.1:9876',collection_interval:'2s',history_retention:'168h'},saved:{listen:'127.0.0.1:9876',collection_interval:'2s',history_retention:'168h'},restart_required:false,active_docker_lifecycle_allowlist:[id]}),{status:200});
+    if(input.endsWith('/docker/action')){expect((init?.headers as Record<string,string>)['X-CSRF-Token']).toBe('test-csrf');called=true;return new Response('',{status:204});}
+    if(input.endsWith('/docker'))return new Response(JSON.stringify({timestamp:'2026-12-24T00:00:00Z',status:'available',running:1,containers:[{id,name:'web',image:'web:latest',created_at:'2026-12-24T00:00:00Z',state:'running',health:null,compose_project:'',ports:[]}],networks_status:'available',networks:[],volumes_status:'available',volumes:[]}),{status:200});
+    return new Response('',{status:503});
+  }));
+  render(<App/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Docker'}));
+  fireEvent.click(await screen.findByRole('button',{name:'Stop web'}));
+  fireEvent.change(screen.getByLabelText(`Type STOP ${id} to confirm`),{target:{value:`STOP ${id}`}});
+  fireEvent.click(screen.getByRole('button',{name:'Confirm Docker action'}));
+  await waitFor(()=>expect(called).toBe(true));
+});
+
 it('submits a confirmed process action with the session CSRF token', async () => {
   let called=false;
   vi.stubGlobal('fetch',vi.fn(async (input:string,init?:RequestInit)=>{

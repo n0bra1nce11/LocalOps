@@ -7,3 +7,6 @@ history_retention = "168h"
 # To allow a narrowly defined process termination action, explicitly list
 # development process names here, then restart. The default is no action.
 process_termination_allowlist = []
+
+# Full 64-character Docker container IDs only. Empty disables lifecycle actions.
+docker_lifecycle_allowlist = []

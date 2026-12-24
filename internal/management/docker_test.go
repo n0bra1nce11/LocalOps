@@ -54,4 +54,8 @@ func TestDockerPolicyDefaultDenyAndStartStoppedContainer(t *testing.T) {
 	if err := policy.Execute(context.Background(), request); err != nil {
 		t.Fatal(err)
 	}
+	identity.State = "paused"
+	if err := policy.Execute(context.Background(), request); err == nil {
+		t.Fatal("paused container start accepted")
+	}
 }

@@ -58,7 +58,7 @@ func (p DockerPolicy) Execute(ctx context.Context, r DockerRequest) error {
 	if err != nil || identity.ID != r.ID || identity.Name != r.ExpectedName || identity.Image != r.ExpectedImage || actualTime.Unix() != expectedTime.Unix() {
 		return errors.New("Docker target identity changed")
 	}
-	if (r.Operation == "start" && identity.State == "running") || (r.Operation != "start" && identity.State != "running") {
+	if (r.Operation == "start" && identity.State != "created" && identity.State != "exited") || (r.Operation != "start" && identity.State != "running") {
 		return errors.New("Docker target state changed")
 	}
 	if err := ctx.Err(); err != nil {

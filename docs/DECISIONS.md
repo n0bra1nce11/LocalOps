@@ -43,3 +43,7 @@ Use `github.com/BurntSushi/toml` v1.6.0 for the optional user configuration file
 ## ADR-011 — process termination via explicit allowlist and pidfd
 
 Keep process termination disabled by default. A user must add exact development process names to `process_termination_allowlist` in the protected TOML file and restart. A request binds PID, name, procfs start ticks and a typed confirmation to a current session and CSRF token. The server rejects privileged execution, foreign UID, itself, PID 1/2 and protected process names. A pidfd is opened before a final identity check and only SIGTERM is sent through that handle. Unsupported pidfd or insufficient OS permissions fail closed. Tests inject fake lookup and signal functions; no real host process has been signaled.
+
+## ADR-012 — Docker lifecycle allowlist
+
+Keep Docker lifecycle actions disabled by default and allow only full 64-character IDs explicitly placed in `docker_lifecycle_allowlist`. This avoids name reuse as a target selector. A request binds operation, ID, name, image, creation time and typed confirmation. The server re-inspects the target and checks state before calling only the SDK's start, stop or restart method through the local Unix socket. Existing Docker permissions remain authoritative. Deletion, pruning, arbitrary SDK options and raw API forwarding are absent. Tests use fake clients; no live container has been modified.
