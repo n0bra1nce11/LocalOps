@@ -3,6 +3,8 @@ import { Activity, Box, CircleHelp, Cpu, HardDrive, List, Menu, Moon, Network, P
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { filterSockets, formatBytes, Metric, SystemPanel, type Socket, type SystemSnapshot } from './components';
 import ProcessPanel, { type Process } from './ProcessPanel';
+import StoragePanel, { type Mount } from './StoragePanel';
+import NetworkPanel, { type NetworkInterface } from './NetworkPanel';
 
 type Page = 'Overview' | 'System' | 'Ports' | 'Processes' | 'Docker' | 'Services' | 'Storage' | 'Network' | 'Activity' | 'Settings';
 type AuthState = 'checking' | 'signed_out' | 'signed_in';
@@ -46,9 +48,13 @@ export default function App() {
   const [system, setSystem] = useState<SystemSnapshot | null>(null);
   const [sockets, setSockets] = useState<Socket[]>([]);
   const [processes, setProcesses] = useState<Process[]>([]);
+  const [mounts, setMounts] = useState<Mount[]>([]);
+  const [interfaces, setInterfaces] = useState<NetworkInterface[]>([]);
   const [systemError, setSystemError] = useState('');
   const [portsError, setPortsError] = useState('');
   const [processError, setProcessError] = useState('');
+  const [storageError, setStorageError] = useState('');
+  const [networkError, setNetworkError] = useState('');
   const [history, setHistory] = useState<HistoryPoint[]>([]);
 
   useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem('localops-theme', theme); }, [theme]);
@@ -76,11 +82,21 @@ export default function App() {
       try { const value = await readJSON<Process[]>('/api/v1/processes'); if (active) { setProcesses(value); setProcessError(''); } }
       catch { if (active) setProcessError('Process inventory is unavailable.'); }
     };
-    void loadSystem(); void loadPorts(); void loadProcesses();
+    const loadStorage = async () => {
+      try { const value = await readJSON<Mount[]>('/api/v1/storage'); if (active) { setMounts(value); setStorageError(''); } }
+      catch { if (active) setStorageError('Storage information is unavailable.'); }
+    };
+    const loadNetwork = async () => {
+      try { const value = await readJSON<NetworkInterface[]>('/api/v1/network'); if (active) { setInterfaces(value); setNetworkError(''); } }
+      catch { if (active) setNetworkError('Network information is unavailable.'); }
+    };
+    void loadSystem(); void loadPorts(); void loadProcesses(); void loadStorage(); void loadNetwork();
     const systemTimer = window.setInterval(() => { void loadSystem(); }, 2000);
     const portsTimer = window.setInterval(() => { void loadPorts(); }, 5000);
     const processTimer = window.setInterval(() => { void loadProcesses(); }, 5000);
-    return () => { active = false; window.clearInterval(systemTimer); window.clearInterval(portsTimer); window.clearInterval(processTimer); };
+    const storageTimer = window.setInterval(() => { void loadStorage(); }, 30000);
+    const networkTimer = window.setInterval(() => { void loadNetwork(); }, 2000);
+    return () => { active = false; window.clearInterval(systemTimer); window.clearInterval(portsTimer); window.clearInterval(processTimer); window.clearInterval(storageTimer); window.clearInterval(networkTimer); };
   }, [auth]);
 
   const signIn = async (event: React.FormEvent) => {
@@ -90,14 +106,14 @@ export default function App() {
   };
   const signOut = async () => {
     try { await fetch('/api/v1/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf } }); }
-    finally { setAuth('signed_out'); setCSRF(''); setSystem(null); setSockets([]); setProcesses([]); setHistory([]); setPage('Overview'); }
+    finally { setAuth('signed_out'); setCSRF(''); setSystem(null); setSockets([]); setProcesses([]); setMounts([]); setInterfaces([]); setHistory([]); setPage('Overview'); }
   };
 
   if (auth === 'checking') return <main className="auth-screen"><div className="auth-card"><span className="brand-mark"><Activity size={22} /></span><h1>LocalOps</h1><p>Checking your local session…</p></div></main>;
   if (auth === 'signed_out') return <main className="auth-screen"><form className="auth-card" onSubmit={signIn}><span className="brand-mark"><Activity size={22} /></span><h1>LocalOps</h1><p>Sign in to view this machine.</p><label htmlFor="password">Passphrase</label><input id="password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required />{authError && <p role="alert" className="error">{authError}</p>}<button className="button primary" type="submit">Sign in</button><small>Local dashboard · no external telemetry</small></form></main>;
 
   const stale = system !== null && Date.now() - new Date(system.timestamp).getTime() > 10000;
-  const unavailable = !['Overview', 'System', 'Ports', 'Processes', 'Settings'].includes(page);
+  const unavailable = !['Overview', 'System', 'Ports', 'Processes', 'Storage', 'Network', 'Settings'].includes(page);
   return <div className="app-shell">
     <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}><div className="sidebar-top"><div className="brand"><span className="brand-mark"><Activity size={20} /></span>{!collapsed && <span>LocalOps<small>System dashboard</small></span>}</div><button aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} className="icon-button" onClick={() => setCollapsed(!collapsed)}><Menu size={18} /></button></div>
       <nav aria-label="Main navigation">{navigation.map(({ name, icon: Icon }) => <button key={name} title={name} aria-current={page === name ? 'page' : undefined} className={`nav-item ${page === name ? 'selected' : ''}`} onClick={() => setPage(name)}><Icon size={18} />{!collapsed && <span>{name}</span>}</button>)}</nav>
@@ -109,6 +125,8 @@ export default function App() {
         {page === 'System' && (system ? <><SystemPanel snapshot={system} /><HistoryChart points={history} /></> : <div className="panel empty">{systemError || 'Loading system metrics…'}</div>)}
         {page === 'Ports' && <>{portsError && <p role="alert" className="error">{portsError}</p>}<PortsPanel sockets={sockets} /></>}
         {page === 'Processes' && <>{processError && <p role="alert" className="error">{processError}</p>}<ProcessPanel processes={processes} /></>}
+        {page === 'Storage' && <>{storageError && <p role="alert" className="error">{storageError}</p>}<StoragePanel mounts={mounts} /></>}
+        {page === 'Network' && <>{networkError && <p role="alert" className="error">{networkError}</p>}<NetworkPanel interfaces={interfaces} /></>}
         {page === 'Settings' && <section className="panel"><h2>Appearance</h2><p>Theme is stored in this browser.</p><button className="button secondary" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>Use {theme === 'dark' ? 'light' : 'dark'} theme</button><hr /><h2>Application</h2><p>LocalOps development build · listening address and collection interval are configured at startup.</p></section>}
         {unavailable && <section className="panel empty-state"><CircleHelp size={30} /><h2>{page} is unavailable</h2><p>This module is still under development. No simulated production data is shown.</p><button className="button secondary" onClick={() => setPage('Overview')}>Back to overview</button></section>}
       </div></main>

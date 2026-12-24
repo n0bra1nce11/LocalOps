@@ -18,6 +18,6 @@ unset LOCALOPS_PASS
 bin/localops
 ```
 
-The server defaults to `127.0.0.1:9876`. `init` reads a passphrase from standard input and creates a mode-0600 credential file below the user state directory. It refuses an interactive terminal to avoid echoing the passphrase. The current dashboard displays authenticated system, port, and read-only process data. Other modules are clearly marked unavailable while under development. No external telemetry is planned.
+The server defaults to `127.0.0.1:9876`. `init` reads a passphrase from standard input and creates a mode-0600 credential file below the user state directory. It refuses an interactive terminal to avoid echoing the passphrase. The current dashboard displays authenticated system, port, process, storage and local interface data. Other modules are clearly marked unavailable while under development. No external telemetry is planned.
 
 License and public release metadata remain to be selected before publication.

@@ -11,8 +11,8 @@ All API routes use `/api/v1`. A structured JSON error shape is planned; current 
 | `GET /api/v1/processes` | read-only procfs process inventory; requires session cookie | implemented initial subset |
 | `GET /api/v1/docker/*` | Docker visibility | planned |
 | `GET /api/v1/services` | systemd visibility | planned |
-| `GET /api/v1/storage` | filesystem stats | planned |
-| `GET /api/v1/network` | interface stats | planned |
+| `GET /api/v1/storage` | local mounts and statfs usage; requires session cookie | implemented initial subset |
+| `GET /api/v1/network` | local interface addresses, counters and rates; requires session cookie | implemented initial subset |
 | `GET /api/v1/activity` | filtered audit events | planned |
 | `GET/PUT /api/v1/settings` | application preferences | planned |
 | `GET /api/v1/events` | SSE snapshots | planned |
@@ -26,3 +26,5 @@ Current auth routes: `POST /api/v1/login` accepts `{"password":"..."}` from the 
 The current ports response is an array of `{port,protocol,state,address,family,binding,pid,process_name}`. `binding` is `loopback` or `non_loopback`; non-loopback does not establish external reachability. PID/name are null when procfs ownership is inaccessible. Docker mappings and filtering are pending.
 
 The current process response is an array of `{pid,ppid,name,uid,owner,state,start_time,cpu_percent,memory_bytes,memory_percent}`. CPU is null on first sample or after PID identity changes. Processes inaccessible through procfs are omitted. The route is read-only; termination is not implemented.
+
+Storage returns `{source,filesystem,mount_point,status,usage}` per mount. `usage` is null and status `unavailable` when statfs fails. Network returns `{name,status,addresses,counters_available,received_bytes,transmitted_bytes,download_bytes_per_second,upload_bytes_per_second}`. Speeds are null before a second sample or if counters reset. Directory scans, disk I/O, network history and management are pending.

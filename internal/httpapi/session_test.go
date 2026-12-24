@@ -11,8 +11,10 @@ import (
 	"testing"
 
 	"localops/internal/auth"
+	"localops/internal/network"
 	"localops/internal/ports"
 	"localops/internal/processes"
+	"localops/internal/storage"
 	"localops/internal/system"
 )
 
@@ -129,6 +131,50 @@ func TestProcessesRouteRequiresSession(t *testing.T) {
 	w := request(h, "GET", "/api/v1/processes", "", "", login.Result().Cookies(), "")
 	if w.Code != 200 || !bytes.Contains(w.Body.Bytes(), []byte(`"pid":42`)) {
 		t.Fatalf("processes = %d: %s", w.Code, w.Body.String())
+	}
+}
+
+func TestStorageRouteRequiresSession(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "credential.json")
+	if err := auth.Create(path, "correct horse battery staple"); err != nil {
+		t.Fatal(err)
+	}
+	cred, err := auth.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := NewWithAuth("127.0.0.1:9876", auth.NewManager(cred), Sources{Storage: func(context.Context) ([]storage.Mount, error) {
+		return []storage.Mount{{MountPoint: "/", Filesystem: "ext4", Status: "available", Usage: &storage.Usage{TotalBytes: 1000, UsedBytes: 400}}}, nil
+	}})
+	if got := request(h, "GET", "/api/v1/storage", "", "", nil, "").Code; got != 401 {
+		t.Fatalf("unauthenticated = %d", got)
+	}
+	login := request(h, "POST", "/api/v1/login", "http://127.0.0.1:9876", `{"password":"correct horse battery staple"}`, nil, "")
+	w := request(h, "GET", "/api/v1/storage", "", "", login.Result().Cookies(), "")
+	if w.Code != 200 || !bytes.Contains(w.Body.Bytes(), []byte(`"mount_point":"/"`)) {
+		t.Fatalf("storage = %d: %s", w.Code, w.Body.String())
+	}
+}
+
+func TestNetworkRouteRequiresSession(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "credential.json")
+	if err := auth.Create(path, "correct horse battery staple"); err != nil {
+		t.Fatal(err)
+	}
+	cred, err := auth.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := NewWithAuth("127.0.0.1:9876", auth.NewManager(cred), Sources{Network: func(context.Context) ([]network.Interface, error) {
+		return []network.Interface{{Name: "lo", Status: "up", Addresses: []string{"127.0.0.1/8"}, CountersAvailable: true, ReceivedBytes: 100}}, nil
+	}})
+	if got := request(h, "GET", "/api/v1/network", "", "", nil, "").Code; got != 401 {
+		t.Fatalf("unauthenticated = %d", got)
+	}
+	login := request(h, "POST", "/api/v1/login", "http://127.0.0.1:9876", `{"password":"correct horse battery staple"}`, nil, "")
+	w := request(h, "GET", "/api/v1/network", "", "", login.Result().Cookies(), "")
+	if w.Code != 200 || !bytes.Contains(w.Body.Bytes(), []byte(`"name":"lo"`)) {
+		t.Fatalf("network = %d: %s", w.Code, w.Body.String())
 	}
 }
 

@@ -17,8 +17,10 @@ import (
 	"localops/internal/auth"
 	"localops/internal/config"
 	"localops/internal/httpapi"
+	"localops/internal/network"
 	"localops/internal/ports"
 	"localops/internal/processes"
+	"localops/internal/storage"
 	"localops/internal/system"
 )
 
@@ -63,7 +65,10 @@ func main() {
 		log.Warn("process clock ticks unavailable", "error", err)
 	}
 	processCollector := processes.New("/proc", ticks)
-	server := &http.Server{Handler: httpapi.NewWithAuth(cfg.Listen, auth.NewManager(credential), httpapi.Sources{System: system.New("/proc", "/etc"), Ports: func(ctx context.Context) ([]ports.Socket, error) { return ports.Collect(ctx, "/proc") }, Processes: processCollector.List}), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
+	networkCollector := network.New("/proc/net/dev", network.RealInterfaces)
+	server := &http.Server{Handler: httpapi.NewWithAuth(cfg.Listen, auth.NewManager(credential), httpapi.Sources{System: system.New("/proc", "/etc"), Ports: func(ctx context.Context) ([]ports.Socket, error) { return ports.Collect(ctx, "/proc") }, Processes: processCollector.List, Network: networkCollector.List, Storage: func(ctx context.Context) ([]storage.Mount, error) {
+		return storage.Collect(ctx, "/proc/self/mountinfo", storage.RealUsage)
+	}}), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go func() {

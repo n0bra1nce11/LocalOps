@@ -19,3 +19,29 @@ it('shows authenticated real process data on the Processes page', async () => {
   await waitFor(() => expect(screen.getByText('dev server')).toBeTruthy());
   expect(screen.queryByText('Processes is unavailable')).toBeNull();
 });
+
+it('shows authenticated mount usage on the Storage page', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+    if (input.endsWith('/session')) return new Response(JSON.stringify({ csrf: 'test-csrf' }), { status: 200 });
+    if (input.endsWith('/storage')) return new Response(JSON.stringify([{ source: '/dev/sdb1', filesystem: 'ext4', mount_point: '/mnt/data', status: 'available', usage: { total_bytes: 1024, used_bytes: 512, available_bytes: 512, percent: 50 } }]), { status: 200 });
+    return new Response('', { status: 503 });
+  }));
+  render(<App />);
+  const storageNav = await screen.findByRole('button', { name: 'Storage' });
+  fireEvent.click(storageNav);
+  await waitFor(() => expect(screen.getByText('/mnt/data')).toBeTruthy());
+  expect(screen.queryByText('Storage is unavailable')).toBeNull();
+});
+
+it('shows authenticated local interface counters on the Network page', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+    if (input.endsWith('/session')) return new Response(JSON.stringify({ csrf: 'test-csrf' }), { status: 200 });
+    if (input.endsWith('/network')) return new Response(JSON.stringify([{ name: 'eth0', status: 'up', addresses: ['192.0.2.10/24'], counters_available: true, received_bytes: 1024, transmitted_bytes: 2048, download_bytes_per_second: null, upload_bytes_per_second: null }]), { status: 200 });
+    return new Response('', { status: 503 });
+  }));
+  render(<App />);
+  const networkNav = await screen.findByRole('button', { name: 'Network' });
+  fireEvent.click(networkNav);
+  await waitFor(() => expect(screen.getByText('192.0.2.10/24')).toBeTruthy());
+  expect(screen.queryByText('Network is unavailable')).toBeNull();
+});
