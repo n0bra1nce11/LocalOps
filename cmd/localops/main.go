@@ -19,6 +19,7 @@ import (
 	"localops/internal/docker"
 	"localops/internal/history"
 	"localops/internal/httpapi"
+	"localops/internal/management"
 	"localops/internal/network"
 	"localops/internal/ports"
 	"localops/internal/processes"
@@ -39,6 +40,10 @@ func main() {
 	if err != nil {
 		log.Error("invalid configuration", "error", err)
 		os.Exit(2)
+	}
+	if os.Geteuid() == 0 || os.Getuid() != os.Geteuid() {
+		log.Error("LocalOps must run as an unprivileged, non-setuid user")
+		os.Exit(1)
 	}
 	credentialPath := filepath.Join(cfg.StateDir, "credential.json")
 	if initMode {
@@ -85,11 +90,21 @@ func main() {
 	systemCollector := system.New("/proc", "/etc")
 	serviceCollector := services.New()
 	dockerCollector := docker.New()
+	var processTerminator httpapi.ProcessTerminator
+	if len(cfg.ProcessTerminationAllowlist) > 0 {
+		allowed := make(map[string]bool, len(cfg.ProcessTerminationAllowlist))
+		for _, name := range cfg.ProcessTerminationAllowlist {
+			allowed[name] = true
+		}
+		adapter := management.NewProcessAdapter()
+		policy := management.ProcessPolicy{CurrentUID: os.Getuid(), SelfPID: os.Getpid(), AllowedNames: allowed, Lookup: adapter.Read, Terminate: adapter.Terminate}
+		processTerminator = policy.Execute
+	}
 	settingsRead := func(context.Context) (config.SettingsView, error) { return config.View(cfg) }
 	settingsWrite := func(ctx context.Context, p config.Preferences) (config.SettingsView, error) {
 		return writeSettings(ctx, cfg, dataStore, p)
 	}
-	server := &http.Server{Handler: httpapi.NewWithAuth(cfg.Listen, auth.NewManager(credential), httpapi.Sources{System: systemCollector, Services: serviceCollector.List, Docker: dockerCollector.List, Audit: dataStore.RecordEvent, SettingsRead: settingsRead, SettingsWrite: settingsWrite, Ports: func(ctx context.Context) ([]ports.Socket, error) { return ports.Collect(ctx, "/proc") }, Processes: processCollector.List, Network: networkCollector.List, Storage: func(ctx context.Context) ([]storage.Mount, error) {
+	server := &http.Server{Handler: httpapi.NewWithAuth(cfg.Listen, auth.NewManager(credential), httpapi.Sources{System: systemCollector, Services: serviceCollector.List, Docker: dockerCollector.List, Audit: dataStore.RecordEvent, SettingsRead: settingsRead, SettingsWrite: settingsWrite, TerminateProcess: processTerminator, Ports: func(ctx context.Context) ([]ports.Socket, error) { return ports.Collect(ctx, "/proc") }, Processes: processCollector.List, Network: networkCollector.List, Storage: func(ctx context.Context) ([]storage.Mount, error) {
 		return storage.Collect(ctx, "/proc/self/mountinfo", storage.RealUsage)
 	}, History: dataStore.History, Activity: dataStore.Events}), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

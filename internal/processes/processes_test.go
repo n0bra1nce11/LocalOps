@@ -47,6 +47,16 @@ func TestListParsesProcessWithSpacesAndResourceValues(t *testing.T) {
 	if !p.StartTime.Equal(time.Unix(1000003, 0).UTC()) {
 		t.Fatalf("start = %v", p.StartTime)
 	}
+	if p.StartTicks != 300 {
+		t.Fatalf("start ticks = %d", p.StartTicks)
+	}
+	identity, err := ReadIdentity(context.Background(), root, 42)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if identity.PID != 42 || identity.PPID != 1 || identity.UID != 1000 || identity.Name != "my dev server" || identity.StartTicks != 300 {
+		t.Fatalf("identity = %+v", identity)
+	}
 	if p.CPUPercent != nil {
 		t.Fatal("first CPU sample should be unavailable")
 	}

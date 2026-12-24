@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 export type SettingsValues = { listen: string; collection_interval: string; history_retention: string };
-export type SettingsView = { active: SettingsValues; saved: SettingsValues; restart_required: boolean };
+export type SettingsView = { active: SettingsValues; saved: SettingsValues; restart_required: boolean; active_process_termination_allowlist?: string[] };
 
 export default function SettingsPanel({ view, onSave }: { view: SettingsView; onSave: (values: SettingsValues) => Promise<SettingsView> }) {
   const [draft, setDraft] = useState(view.saved);
@@ -27,5 +27,6 @@ export default function SettingsPanel({ view, onSave }: { view: SettingsView; on
     </form>
     {error && <p role="alert" className="error">{error}</p>}{message && <p role="status">{message}</p>}
     <p className="subtle">Startup command-line flags override corresponding saved values. A changed listening address takes effect after restart.</p>
+    <p className="subtle">Process termination allowlist: {view.active_process_termination_allowlist?.length ? view.active_process_termination_allowlist.join(', ') : 'empty (actions disabled)'}. Edit the protected TOML file to change it, then restart.</p>
   </section>;
 }

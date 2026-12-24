@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"localops/internal/auth"
 	"localops/internal/config"
 	"localops/internal/docker"
+	"localops/internal/management"
 	"localops/internal/network"
 	"localops/internal/ports"
 	"localops/internal/processes"
@@ -127,6 +129,61 @@ func TestSettingsRequireAuthOriginCSRFAndValidation(t *testing.T) {
 	w := request(h, "PUT", "/api/v1/settings", "http://127.0.0.1:9876", valid, cookies, session.CSRF)
 	if w.Code != 200 || !bytes.Contains(w.Body.Bytes(), []byte(`"restart_required":true`)) || writes != 1 {
 		t.Fatalf("valid = %d: %s, writes %d", w.Code, w.Body.String(), writes)
+	}
+}
+
+func TestProcessTerminationRouteRequiresAuthCSRFConfirmationAndAudits(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "credential.json")
+	if err := auth.Create(path, "correct horse battery staple"); err != nil {
+		t.Fatal(err)
+	}
+	cred, err := auth.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	called := 0
+	var events []store.Event
+	h := NewWithAuth("127.0.0.1:9876", auth.NewManager(cred), Sources{
+		TerminateProcess: func(_ context.Context, r management.ProcessRequest) error {
+			called++
+			if r.PID != 4500 {
+				return errors.New("wrong pid")
+			}
+			return nil
+		},
+		Audit: func(_ context.Context, e store.Event) error { events = append(events, e); return nil },
+	})
+	valid := `{"pid":4500,"expected_name":"vite","expected_start_ticks":123,"confirmation":"TERMINATE 4500"}`
+	if got := request(h, "POST", "/api/v1/processes/terminate", "http://127.0.0.1:9876", valid, nil, "").Code; got != 401 {
+		t.Fatalf("no auth = %d", got)
+	}
+	login := request(h, "POST", "/api/v1/login", "http://127.0.0.1:9876", `{"password":"correct horse battery staple"}`, nil, "")
+	var session struct {
+		CSRF string `json:"csrf"`
+	}
+	if err := json.Unmarshal(login.Body.Bytes(), &session); err != nil {
+		t.Fatal(err)
+	}
+	cookies := login.Result().Cookies()
+	if got := request(h, "POST", "/api/v1/processes/terminate", "", valid, cookies, session.CSRF).Code; got != 403 {
+		t.Fatalf("no origin = %d", got)
+	}
+	if got := request(h, "POST", "/api/v1/processes/terminate", "http://127.0.0.1:9876", valid, cookies, "bad").Code; got != 403 {
+		t.Fatalf("bad csrf = %d", got)
+	}
+	bad := `{"pid":4500,"expected_name":"vite","expected_start_ticks":123,"confirmation":"yes"}`
+	if got := request(h, "POST", "/api/v1/processes/terminate", "http://127.0.0.1:9876", bad, cookies, session.CSRF).Code; got != 400 {
+		t.Fatalf("bad confirmation = %d", got)
+	}
+	if called != 0 {
+		t.Fatalf("called %d times", called)
+	}
+	w := request(h, "POST", "/api/v1/processes/terminate", "http://127.0.0.1:9876", valid, cookies, session.CSRF)
+	if w.Code != 204 || called != 1 {
+		t.Fatalf("valid = %d, called %d", w.Code, called)
+	}
+	if len(events) < 2 || events[len(events)-2].Type != "action_request" || events[len(events)-1].Type != "action_outcome" || events[len(events)-1].Outcome != "ok" {
+		t.Fatalf("events = %+v", events)
 	}
 }
 

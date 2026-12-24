@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Activity, Box, CircleHelp, Cpu, HardDrive, List, Menu, Moon, Network, Plug, Settings, Shield, Sun, Terminal, X } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { filterSockets, formatBytes, Metric, SystemPanel, type Socket, type SystemSnapshot } from './components';
-import ProcessPanel, { type Process } from './ProcessPanel';
+import ProcessPanel, { type Process, type ProcessActionRequest } from './ProcessPanel';
 import StoragePanel, { type Mount } from './StoragePanel';
 import NetworkPanel, { type NetworkInterface } from './NetworkPanel';
 import ActivityPanel, { type AuditEvent } from './ActivityPanel';
@@ -163,6 +163,12 @@ export default function App() {
     setSettings(updated);
     return updated;
   };
+  const terminateProcess = async (request: ProcessActionRequest): Promise<void> => {
+    const response = await fetch('/api/v1/processes/terminate', {method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(request)});
+    if (!response.ok) throw new Error(`termination denied: ${response.status}`);
+    const updated = await readJSON<Process[]>('/api/v1/processes');
+    setProcesses(updated);
+  };
 
   if (auth === 'checking') return <main className="auth-screen"><div className="auth-card"><span className="brand-mark"><Activity size={22} /></span><h1>LocalOps</h1><p>Checking your local session…</p></div></main>;
   if (auth === 'signed_out') return <main className="auth-screen"><form className="auth-card" onSubmit={signIn}><span className="brand-mark"><Activity size={22} /></span><h1>LocalOps</h1><p>Sign in to view this machine.</p><label htmlFor="password">Passphrase</label><input id="password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required />{authError && <p role="alert" className="error">{authError}</p>}<button className="button primary" type="submit">Sign in</button><small>Local dashboard · no external telemetry</small></form></main>;
@@ -180,7 +186,7 @@ export default function App() {
         {page === 'Overview' && <><div className="intro"><div><h2>Machine at a glance</h2><p>Live readings from this Linux host.</p></div><span className="pill">Refreshes every 2 seconds</span></div>{system ? <SystemPanel snapshot={system} /> : <div className="panel empty">{systemError || 'Loading system metrics…'}</div>}<div className="overview-grid"><button className="panel link-panel" onClick={() => setPage('Ports')}><Plug size={20} /><strong>Listening ports</strong><span>{portsLoaded ? sockets.filter((s) => s.state === 'LISTEN').length : '—'}</span><small>{portsError || 'Open port inventory →'}</small></button><button className="panel link-panel" onClick={() => setPage('System')}><Cpu size={20} /><strong>System details</strong><span>{system ? formatBytes(system.memory_total_bytes) : '—'}</span><small>Open system metrics →</small></button></div><HistoryChart points={history} memoryTotalBytes={system?.memory_total_bytes ?? null} /><OverviewExtras processes={processes} events={events} processesLoaded={processesLoaded} activityLoaded={activityLoaded} processError={processError} activityError={activityError} go={setPage} /></>}
         {page === 'System' && (system ? <><SystemPanel snapshot={system} showCores /><HistoryChart points={history} memoryTotalBytes={system.memory_total_bytes} /></> : <div className="panel empty">{systemError || 'Loading system metrics…'}</div>)}
         {page === 'Ports' && <>{portsError && <p role="alert" className="error">{portsError}</p>}<PortsPanel sockets={sockets} /></>}
-        {page === 'Processes' && <>{processError && <p role="alert" className="error">{processError}</p>}<ProcessPanel processes={processes} /></>}
+        {page === 'Processes' && <>{processError && <p role="alert" className="error">{processError}</p>}<ProcessPanel processes={processes} allowedNames={settings?.active_process_termination_allowlist ?? []} onTerminate={settings?.active_process_termination_allowlist?.length ? terminateProcess : undefined} /></>}
         {page === 'Storage' && <>{storageError && <p role="alert" className="error">{storageError}</p>}<StoragePanel mounts={mounts} /></>}
         {page === 'Network' && <>{networkError && <p role="alert" className="error">{networkError}</p>}<NetworkPanel interfaces={interfaces} /></>}
         {page === 'Services' && <>{servicesError && <p role="alert" className="error">{servicesError}</p>}{services ? <ServicePanel snapshot={services} /> : <section className="panel empty">{servicesError || 'Loading services…'}</section>}</>}

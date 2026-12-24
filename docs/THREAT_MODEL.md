@@ -7,7 +7,7 @@ Assets: process and container metadata, local service state, metrics, settings, 
 | Malicious website calls loopback API | Exact Host/Origin checks, SameSite session, CSRF on writes, no permissive CORS | HTTP security tests |
 | Local user reads app state | 0700 directories, 0600 config/database, password hash only | permission tests |
 | Session theft/replay | HttpOnly cookie, Secure with HTTPS, expiry, CSRF binding, logout | auth tests |
-| Unsafe process termination | ownership, protected-target policy, identity/start-time recheck, confirmation | policy tests |
+| Unsafe process termination or PID reuse | default-off allowlist, ownership and protected-target policy, typed confirmation, pidfd with identity recheck, SIGTERM only | policy, adapter and API tests with fake signaling |
 | Docker socket grants broad authority | existing permissions only, exact operations/IDs, no raw API | adapter tests/review |
 | Privilege escalation through services | allowlist, non-protected units, existing D-Bus authorization, no shell | policy tests |
 | SQL injection or unbounded growth | parameterized statements, migrations, retention | database tests |

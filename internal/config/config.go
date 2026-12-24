@@ -8,17 +8,19 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/BurntSushi/toml"
 )
 
 type Config struct {
-	Listen             string
-	StateDir           string
-	CollectionInterval time.Duration
-	HistoryRetention   time.Duration
-	ConfigPath         string
+	Listen                      string
+	StateDir                    string
+	CollectionInterval          time.Duration
+	HistoryRetention            time.Duration
+	ConfigPath                  string
+	ProcessTerminationAllowlist []string
 }
 
 type Preferences struct {
@@ -28,9 +30,10 @@ type Preferences struct {
 }
 
 type SettingsView struct {
-	Active          Preferences `json:"active"`
-	Saved           Preferences `json:"saved"`
-	RestartRequired bool        `json:"restart_required"`
+	Active                            Preferences `json:"active"`
+	Saved                             Preferences `json:"saved"`
+	RestartRequired                   bool        `json:"restart_required"`
+	ActiveProcessTerminationAllowlist []string    `json:"active_process_termination_allowlist"`
 }
 
 func View(cfg Config) (SettingsView, error) {
@@ -56,7 +59,8 @@ func View(cfg Config) (SettingsView, error) {
 	retention, _ := time.ParseDuration(saved.HistoryRetention)
 	saved.CollectionInterval = interval.String()
 	saved.HistoryRetention = retention.String()
-	return SettingsView{Active: active, Saved: saved, RestartRequired: active != saved}, nil
+	allowlist := append([]string{}, cfg.ProcessTerminationAllowlist...)
+	return SettingsView{Active: active, Saved: saved, RestartRequired: active != saved, ActiveProcessTerminationAllowlist: allowlist}, nil
 }
 
 func (c Config) Preferences() Preferences {
@@ -100,6 +104,7 @@ func Parse(args []string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	cfg.ProcessTerminationAllowlist = configured.ProcessTerminationAllowlist
 	visited := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { visited[f.Name] = true })
 	if configured.Listen != "" && !visited["listen"] {
@@ -124,6 +129,16 @@ func Parse(args []string) (Config, error) {
 }
 
 func validate(cfg Config) error {
+	if len(cfg.ProcessTerminationAllowlist) > 64 {
+		return errors.New("too many process allowlist entries")
+	}
+	seen := map[string]bool{}
+	for _, name := range cfg.ProcessTerminationAllowlist {
+		if name == "" || len(name) > 128 || strings.ContainsAny(name, "/\r\n\x00") || seen[name] {
+			return errors.New("invalid process allowlist entry")
+		}
+		seen[name] = true
+	}
 	host, portText, err := net.SplitHostPort(cfg.Listen)
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
@@ -167,6 +182,10 @@ func Save(path string, p Preferences) error {
 	if err := ValidatePreferences(p); err != nil {
 		return err
 	}
+	previous, err := readFile(path)
+	if err != nil {
+		return err
+	}
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
@@ -190,7 +209,7 @@ func Save(path string, p Preferences) error {
 		return err
 	}
 	defer os.Remove(file.Name())
-	if err := toml.NewEncoder(file).Encode(p); err != nil {
+	if err := toml.NewEncoder(file).Encode(fileConfig{Listen: p.Listen, CollectionInterval: p.CollectionInterval, HistoryRetention: p.HistoryRetention, ProcessTerminationAllowlist: previous.ProcessTerminationAllowlist}); err != nil {
 		file.Close()
 		return err
 	}
@@ -212,9 +231,10 @@ func Save(path string, p Preferences) error {
 }
 
 type fileConfig struct {
-	Listen             string `toml:"listen"`
-	CollectionInterval string `toml:"collection_interval"`
-	HistoryRetention   string `toml:"history_retention"`
+	Listen                      string   `toml:"listen"`
+	CollectionInterval          string   `toml:"collection_interval"`
+	HistoryRetention            string   `toml:"history_retention"`
+	ProcessTerminationAllowlist []string `toml:"process_termination_allowlist"`
 }
 
 func readFile(path string) (fileConfig, error) {

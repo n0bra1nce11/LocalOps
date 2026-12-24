@@ -171,3 +171,31 @@ func TestSettingsViewReportsPendingRestart(t *testing.T) {
 		t.Fatalf("pending view = %+v", view)
 	}
 }
+
+func TestProcessAllowlistLoadsAndSurvivesSettingsSave(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "localops", "config.toml")
+	if err := os.Mkdir(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("process_termination_allowlist = ['vite']\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Parse([]string{"-config", path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.ProcessTerminationAllowlist) != 1 || cfg.ProcessTerminationAllowlist[0] != "vite" {
+		t.Fatalf("allowlist = %+v", cfg.ProcessTerminationAllowlist)
+	}
+	if err := Save(path, Preferences{Listen: "127.0.0.1:9876", CollectionInterval: "3s", HistoryRetention: "48h"}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = Parse([]string{"-config", path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.ProcessTerminationAllowlist) != 1 || cfg.ProcessTerminationAllowlist[0] != "vite" {
+		t.Fatalf("allowlist after save = %+v", cfg.ProcessTerminationAllowlist)
+	}
+}

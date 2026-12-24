@@ -5,6 +5,23 @@ import App from './App';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
+it('submits a confirmed process action with the session CSRF token', async () => {
+  let called=false;
+  vi.stubGlobal('fetch',vi.fn(async (input:string,init?:RequestInit)=>{
+    if(input.endsWith('/session')) return new Response(JSON.stringify({csrf:'test-csrf'}),{status:200});
+    if(input.endsWith('/settings')) return new Response(JSON.stringify({active:{listen:'127.0.0.1:9876',collection_interval:'2s',history_retention:'168h'},saved:{listen:'127.0.0.1:9876',collection_interval:'2s',history_retention:'168h'},restart_required:false,active_process_termination_allowlist:['vite']}),{status:200});
+    if(input.endsWith('/processes/terminate')) {expect((init?.headers as Record<string,string>)['X-CSRF-Token']).toBe('test-csrf');called=true;return new Response('',{status:204});}
+    if(input.endsWith('/processes')) return new Response(JSON.stringify([{pid:42,ppid:1,name:'vite',uid:1000,owner:'student',state:'running',start_time:'2026-12-24T00:00:00Z',start_ticks:123,cpu_percent:0,memory_bytes:1024,memory_percent:1}]),{status:200});
+    return new Response('',{status:503});
+  }));
+  render(<App/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Processes'}));
+  fireEvent.click(await screen.findByRole('button',{name:'Terminate PID 42'}));
+  fireEvent.change(screen.getByLabelText('Type TERMINATE 42 to confirm'),{target:{value:'TERMINATE 42'}});
+  fireEvent.click(screen.getByRole('button',{name:'Confirm termination'}));
+  await waitFor(()=>expect(called).toBe(true));
+});
+
 it('loads protected settings and submits a CSRF-bound save', async () => {
   let saved = false;
   vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {

@@ -39,3 +39,7 @@ Read thermal zones, battery capacity/status, and DRM card PCI IDs through local 
 ## ADR-010 — protected TOML settings with restart semantics
 
 Use `github.com/BurntSushi/toml` v1.6.0 for the optional user configuration file. Unknown keys, unsafe values, symlinks and group/other-readable files are rejected. The Settings API persists a complete owner-only file by atomic rename and audits the change. The current process keeps its established listener and collector timers; saved startup values apply after restart. CLI flags take precedence, so users should remove a corresponding override when adopting a saved value. Dynamic module and dashboard preferences remain future work.
+
+## ADR-011 — process termination via explicit allowlist and pidfd
+
+Keep process termination disabled by default. A user must add exact development process names to `process_termination_allowlist` in the protected TOML file and restart. A request binds PID, name, procfs start ticks and a typed confirmation to a current session and CSRF token. The server rejects privileged execution, foreign UID, itself, PID 1/2 and protected process names. A pidfd is opened before a final identity check and only SIGTERM is sent through that handle. Unsupported pidfd or insufficient OS permissions fail closed. Tests inject fake lookup and signal functions; no real host process has been signaled.

@@ -14,6 +14,7 @@ import (
 	"localops/internal/auth"
 	"localops/internal/config"
 	"localops/internal/docker"
+	"localops/internal/management"
 	"localops/internal/network"
 	"localops/internal/ports"
 	"localops/internal/processes"
@@ -39,20 +40,22 @@ type DockerCollector func(context.Context) docker.Snapshot
 type AuditWriter func(context.Context, store.Event) error
 type SettingsReader func(context.Context) (config.SettingsView, error)
 type SettingsWriter func(context.Context, config.Preferences) (config.SettingsView, error)
+type ProcessTerminator func(context.Context, management.ProcessRequest) error
 
 type Sources struct {
-	System        SystemCollector
-	Ports         PortCollector
-	Processes     ProcessCollector
-	Storage       StorageCollector
-	Network       NetworkCollector
-	History       HistoryReader
-	Activity      ActivityReader
-	Services      ServiceCollector
-	Docker        DockerCollector
-	Audit         AuditWriter
-	SettingsRead  SettingsReader
-	SettingsWrite SettingsWriter
+	System           SystemCollector
+	Ports            PortCollector
+	Processes        ProcessCollector
+	Storage          StorageCollector
+	Network          NetworkCollector
+	History          HistoryReader
+	Activity         ActivityReader
+	Services         ServiceCollector
+	Docker           DockerCollector
+	Audit            AuditWriter
+	SettingsRead     SettingsReader
+	SettingsWrite    SettingsWriter
+	TerminateProcess ProcessTerminator
 }
 
 // New exposes only non-sensitive endpoints until session authentication is ready.
@@ -77,6 +80,66 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		_, _ = w.Write([]byte("{\"status\":\"ok\"}\n"))
 	})
 	if manager != nil {
+		if sources.TerminateProcess != nil {
+			mux.HandleFunc("/api/v1/processes/terminate", func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodPost {
+					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					return
+				}
+				cookie, err := r.Cookie("localops_session")
+				if err != nil {
+					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				csrf, ok := manager.Session(cookie.Value)
+				if !ok {
+					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				if r.Header.Get("Origin") != "http://"+listen || subtle.ConstantTimeCompare([]byte(csrf), []byte(r.Header.Get("X-CSRF-Token"))) != 1 {
+					http.Error(w, "forbidden", http.StatusForbidden)
+					return
+				}
+				decoder := json.NewDecoder(io.LimitReader(r.Body, 4097))
+				decoder.DisallowUnknownFields()
+				var request management.ProcessRequest
+				if err := decoder.Decode(&request); err != nil {
+					http.Error(w, "invalid request", http.StatusBadRequest)
+					return
+				}
+				var extra any
+				if err := decoder.Decode(&extra); err != io.EOF {
+					http.Error(w, "invalid request", http.StatusBadRequest)
+					return
+				}
+				if request.PID <= 2 || request.ExpectedStartTicks == 0 || request.ExpectedName == "" || len(request.ExpectedName) > 128 || request.Confirmation != "TERMINATE "+strconv.Itoa(request.PID) {
+					http.Error(w, "invalid confirmation or target", http.StatusBadRequest)
+					return
+				}
+				if sources.Audit == nil {
+					http.Error(w, "audit unavailable", http.StatusServiceUnavailable)
+					return
+				}
+				ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+				defer cancel()
+				target := strconv.Itoa(request.PID)
+				if err := sources.Audit(ctx, store.Event{At: time.Now().UTC(), Type: "action_request", Module: "processes", Outcome: "requested", Target: target}); err != nil {
+					http.Error(w, "audit unavailable", http.StatusServiceUnavailable)
+					return
+				}
+				if err := sources.TerminateProcess(ctx, request); err != nil {
+					if auditErr := sources.Audit(ctx, store.Event{At: time.Now().UTC(), Type: "action_outcome", Module: "processes", Outcome: "denied", Target: target}); auditErr != nil {
+						slog.Error("process action audit failed", "error", auditErr)
+					}
+					http.Error(w, "process termination denied", http.StatusForbidden)
+					return
+				}
+				if err := sources.Audit(ctx, store.Event{At: time.Now().UTC(), Type: "action_outcome", Module: "processes", Outcome: "ok", Target: target}); err != nil {
+					slog.Error("process action audit failed", "error", err)
+				}
+				w.WriteHeader(http.StatusNoContent)
+			})
+		}
 		if sources.SettingsRead != nil {
 			mux.HandleFunc("/api/v1/settings", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet && r.Method != http.MethodPut {

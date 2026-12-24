@@ -21,6 +21,7 @@ type Process struct {
 	Owner         string    `json:"owner"`
 	State         string    `json:"state"`
 	StartTime     time.Time `json:"start_time"`
+	StartTicks    uint64    `json:"start_ticks"`
 	CPUPercent    *float64  `json:"cpu_percent"`
 	MemoryBytes   uint64    `json:"memory_bytes"`
 	MemoryPercent float64   `json:"memory_percent"`
@@ -29,6 +30,48 @@ type Process struct {
 type reading struct {
 	start, cpu uint64
 	at         time.Time
+}
+
+type Identity struct {
+	PID        int
+	PPID       int
+	UID        int
+	Name       string
+	StartTicks uint64
+}
+
+func ReadIdentity(ctx context.Context, procRoot string, pid int) (Identity, error) {
+	if pid < 1 {
+		return Identity{}, errors.New("invalid PID")
+	}
+	if err := ctx.Err(); err != nil {
+		return Identity{}, err
+	}
+	path := filepath.Join(procRoot, strconv.Itoa(pid))
+	stat, err := os.ReadFile(filepath.Join(path, "stat"))
+	if err != nil {
+		return Identity{}, err
+	}
+	status, err := os.ReadFile(filepath.Join(path, "status"))
+	if err != nil {
+		return Identity{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		return Identity{}, err
+	}
+	open := strings.IndexByte(string(stat), '(')
+	if open < 0 || strings.TrimSpace(string(stat[:open])) != strconv.Itoa(pid) {
+		return Identity{}, errors.New("PID identity mismatch")
+	}
+	name, _, ppid, _, start, err := parseStat(stat)
+	if err != nil {
+		return Identity{}, err
+	}
+	uid, _, err := parseStatus(status)
+	if err != nil {
+		return Identity{}, err
+	}
+	return Identity{PID: pid, PPID: ppid, UID: uid, Name: name, StartTicks: start}, nil
 }
 
 type Collector struct {
@@ -115,7 +158,7 @@ func (c *Collector) List(ctx context.Context) ([]Process, error) {
 		if owner == "" {
 			owner = strconv.Itoa(uid)
 		}
-		p := Process{PID: pid, PPID: ppid, Name: name, UID: uid, Owner: owner, State: state, StartTime: startTime(boot, start, c.ticks), MemoryBytes: rss, MemoryPercent: 100 * float64(rss) / float64(memTotal)}
+		p := Process{PID: pid, PPID: ppid, Name: name, UID: uid, Owner: owner, State: state, StartTime: startTime(boot, start, c.ticks), StartTicks: start, MemoryBytes: rss, MemoryPercent: 100 * float64(rss) / float64(memTotal)}
 		if prior, ok := c.previous[pid]; ok && prior.start == start && cpu >= prior.cpu && now.After(prior.at) {
 			value := 100 * float64(cpu-prior.cpu) / float64(c.ticks) / now.Sub(prior.at).Seconds()
 			p.CPUPercent = &value

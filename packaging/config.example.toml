@@ -3,3 +3,7 @@
 listen = "127.0.0.1:9876"
 collection_interval = "2s"
 history_retention = "168h"
+
+# To allow a narrowly defined process termination action, explicitly list
+# development process names here, then restart. The default is no action.
+process_termination_allowlist = []
