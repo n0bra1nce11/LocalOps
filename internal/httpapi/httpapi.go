@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -33,6 +34,7 @@ type HistoryReader func(context.Context, time.Time, int) ([]store.MetricSample, 
 type ActivityReader func(context.Context, string, int) ([]store.Event, error)
 type ServiceCollector func(context.Context) services.Snapshot
 type DockerCollector func(context.Context) docker.Snapshot
+type AuditWriter func(context.Context, store.Event) error
 
 type Sources struct {
 	System    SystemCollector
@@ -44,6 +46,7 @@ type Sources struct {
 	Activity  ActivityReader
 	Services  ServiceCollector
 	Docker    DockerCollector
+	Audit     AuditWriter
 }
 
 // New exposes only non-sensitive endpoints until session authentication is ready.
@@ -408,6 +411,18 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		})
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		status := &statusWriter{ResponseWriter: w}
+		w = status
+		defer func() {
+			if sources.Audit == nil || !strings.HasPrefix(r.URL.Path, "/api/v1/") || (status.code != http.StatusUnauthorized && status.code != http.StatusForbidden) {
+				return
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			if err := sources.Audit(ctx, store.Event{At: time.Now().UTC(), Type: "authorization_failure", Module: "auth", Outcome: "denied"}); err != nil {
+				slog.Error("authorization audit failed", "error", err)
+			}
+		}()
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
@@ -423,3 +438,23 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		mux.ServeHTTP(w, r)
 	})
 }
+
+type statusWriter struct {
+	http.ResponseWriter
+	code int
+}
+
+func (w *statusWriter) WriteHeader(code int) {
+	if w.code != 0 {
+		return
+	}
+	w.code = code
+	w.ResponseWriter.WriteHeader(code)
+}
+func (w *statusWriter) Write(data []byte) (int, error) {
+	if w.code == 0 {
+		w.WriteHeader(http.StatusOK)
+	}
+	return w.ResponseWriter.Write(data)
+}
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }

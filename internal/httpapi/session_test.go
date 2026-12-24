@@ -44,6 +44,35 @@ func TestDockerRouteRequiresSessionAndReturnsUnavailable(t *testing.T) {
 	}
 }
 
+func TestAuthenticationFailuresAreAuditedWithoutSecrets(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "credential.json")
+	if err := auth.Create(path, "correct horse battery staple"); err != nil {
+		t.Fatal(err)
+	}
+	cred, err := auth.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var events []store.Event
+	h := NewWithAuth("127.0.0.1:9876", auth.NewManager(cred), Sources{System: system.New("/missing", "/missing"), Audit: func(_ context.Context, event store.Event) error { events = append(events, event); return nil }})
+	bad := request(h, "POST", "/api/v1/login", "http://127.0.0.1:9876", `{"password":"top secret password"}`, nil, "")
+	if bad.Code != 401 {
+		t.Fatalf("login = %d", bad.Code)
+	}
+	unauthorized := request(h, "GET", "/api/v1/system", "", "", nil, "")
+	if unauthorized.Code != 401 {
+		t.Fatalf("system = %d", unauthorized.Code)
+	}
+	if len(events) != 2 {
+		t.Fatalf("events = %+v", events)
+	}
+	for _, event := range events {
+		if event.Type != "authorization_failure" || event.Module != "auth" || event.Target != "" || event.Outcome != "denied" {
+			t.Fatalf("event = %+v", event)
+		}
+	}
+}
+
 func TestServicesRouteRequiresSessionAndReportsUnavailableScope(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "credential.json")
 	if err := auth.Create(path, "correct horse battery staple"); err != nil {
