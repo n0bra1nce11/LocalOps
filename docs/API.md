@@ -9,7 +9,7 @@ All API routes use `/api/v1`. A structured JSON error shape is planned; current 
 | `GET /api/v1/system` | procfs host snapshot; requires session cookie | implemented initial subset |
 | `GET /api/v1/ports` | local procfs socket inventory; requires session cookie | implemented initial subset |
 | `GET /api/v1/processes` | read-only procfs process inventory; requires session cookie | implemented initial subset |
-| `GET /api/v1/docker/*` | Docker visibility | planned |
+| `GET /api/v1/docker` | read-only local Docker inventory; requires session cookie | implemented initial subset |
 | `GET /api/v1/services` | read-only system and user systemd service inventory; requires session cookie | implemented initial subset |
 | `GET /api/v1/storage` | local mounts and statfs usage; requires session cookie | implemented initial subset |
 | `GET /api/v1/network` | local interface addresses, counters and rates; requires session cookie | implemented initial subset |
@@ -31,5 +31,7 @@ The current process response is an array of `{pid,ppid,name,uid,owner,state,star
 Storage returns `{source,filesystem,mount_point,status,usage}` per mount. `usage` is null and status `unavailable` when statfs fails. Network returns `{name,status,addresses,counters_available,received_bytes,transmitted_bytes,download_bytes_per_second,upload_bytes_per_second}`. Speeds are null before a second sample or if counters reset. Directory scans, disk I/O, network history and management are pending.
 
 Services returns `{timestamp,system,user}`. Each scope has `status` (`available`, `unavailable`, or `permission_denied`), `services`, `running`, and `failed`. Each service has `name`, `description`, `active_state`, `sub_state`, and `unit_file_state`. Loaded and installed `.service` units are merged through systemd D-Bus. The initial adapter does not include uptime, logs or management actions.
+
+Docker returns `{timestamp,status,containers,running,networks_status,networks,volumes_status,volumes}`. The adapter uses the existing local Unix socket only and returns normalized container name, ID, image, creation time, state, health, Compose project and published ports. Networks expose ID/name/driver; volumes expose name/driver. Labels, mount paths and raw Docker responses are not exposed. Each inventory segment reports `available`, `unavailable`, or `permission_denied`. Container stats, logs, storage usage and lifecycle operations are pending.
 
 History accepts optional `since` (RFC3339, default last seven days) and `limit` (1–10000, default 1000). It returns the latest matching metric samples in time order, with `at`, nullable `cpu_percent`, `memory_used_bytes`, and `swap_used_bytes`. Activity accepts optional `module` and `limit` (1–1000, default 100) and returns newest first with `at`, `type`, `module`, `outcome`, and optional `target`. Startup, shutdown and first occurrence of a system collection failure are recorded; full authorization/action audit coverage is pending.

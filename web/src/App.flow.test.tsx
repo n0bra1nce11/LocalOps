@@ -5,6 +5,18 @@ import App from './App';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
+it('shows Docker denial without simulated containers', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+    if (input.endsWith('/session')) return new Response(JSON.stringify({ csrf: 'test-csrf' }), { status: 200 });
+    if (input.endsWith('/docker')) return new Response(JSON.stringify({ timestamp: new Date().toISOString(), status: 'permission_denied', containers: [], running: 0, networks_status: 'unavailable', networks: [], volumes_status: 'unavailable', volumes: [] }), { status: 200 });
+    return new Response('', { status: 503 });
+  }));
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Docker' }));
+  await waitFor(() => expect(screen.getByText(/Docker Permission denied/)).toBeTruthy());
+  expect(screen.queryByText('Docker is unavailable')).toBeNull();
+});
+
 it('shows real systemd services and unavailable user bus', async () => {
   vi.stubGlobal('fetch', vi.fn(async (input: string) => {
     if (input.endsWith('/session')) return new Response(JSON.stringify({ csrf: 'test-csrf' }), { status: 200 });

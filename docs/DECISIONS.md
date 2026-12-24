@@ -27,3 +27,7 @@ Use `github.com/mattn/go-sqlite3` v1.14.34 through `database/sql`. This adds a C
 ## ADR-007 — systemd D-Bus visibility
 
 Use `github.com/coreos/go-systemd/v22` v22.8.0 for system and user service inventory. The adapter opens each existing D-Bus connection on demand, lists loaded units and installed unit files, then closes it. The API exposes only normalized `.service` fields and scope status; raw D-Bus access and mutating methods are absent. Collection errors are isolated per scope. No host service operation is performed during collection or tests.
+
+## ADR-008 — local Docker SDK inventory
+
+Use the official split Moby Docker SDK (`github.com/moby/moby/client` v0.6.4 and `github.com/moby/moby/api` v1.57.1). Pin the client to `unix:///var/run/docker.sock` rather than accepting `DOCKER_HOST`, which could redirect an ostensibly local dashboard to a remote daemon. The adapter only calls list methods and exposes an allowlisted response model. Docker access inherits the process user's existing permissions; no socket permissions or groups are changed. The SDK increases dependency and binary size, to be measured during benchmarking.
