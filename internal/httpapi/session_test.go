@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"localops/internal/auth"
+	"localops/internal/ports"
 	"localops/internal/system"
 )
 
@@ -23,7 +25,7 @@ func authenticatedHandler(t *testing.T) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return NewWithAuth("127.0.0.1:9876", auth.NewManager(cred), nil)
+	return NewWithAuth("127.0.0.1:9876", auth.NewManager(cred), nil, nil)
 }
 
 func TestSystemRouteRequiresSessionAndReturnsRealCollectorData(t *testing.T) {
@@ -52,7 +54,7 @@ func TestSystemRouteRequiresSessionAndReturnsRealCollectorData(t *testing.T) {
 	write(filepath.Join(proc, "stat"), "cpu 100 0 100 800 0 0 0 0 0 0\n")
 	write(filepath.Join(proc, "sys/kernel/osrelease"), "6.1-test\n")
 	write(filepath.Join(etc, "os-release"), "PRETTY_NAME=Fixture Linux\n")
-	h := NewWithAuth("127.0.0.1:9876", auth.NewManager(cred), system.New(proc, etc))
+	h := NewWithAuth("127.0.0.1:9876", auth.NewManager(cred), system.New(proc, etc), nil)
 	if got := request(h, "GET", "/api/v1/system", "", "", nil, "").Code; got != 401 {
 		t.Fatalf("unauthenticated = %d", got)
 	}
@@ -70,6 +72,40 @@ func TestSystemRouteRequiresSessionAndReturnsRealCollectorData(t *testing.T) {
 	}
 	if snapshot.OS != "Fixture Linux" || snapshot.MemoryTotalBytes != 1048576 || snapshot.CPUPercent != nil {
 		t.Fatalf("snapshot = %+v", snapshot)
+	}
+}
+
+func TestPortsRouteRequiresSessionAndReturnsLocalSocket(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "credential.json")
+	if err := auth.Create(path, "correct horse battery staple"); err != nil {
+		t.Fatal(err)
+	}
+	cred, err := auth.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "net"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "net", "tcp"), []byte("header\n0: 0100007F:2694 00000000:0000 0A 0:0 0:0 0 1000 0 12345\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	h := NewWithAuth("127.0.0.1:9876", auth.NewManager(cred), nil, func(ctx context.Context) ([]ports.Socket, error) { return ports.Collect(ctx, root) })
+	if got := request(h, "GET", "/api/v1/ports", "", "", nil, "").Code; got != 401 {
+		t.Fatalf("unauthenticated = %d", got)
+	}
+	login := request(h, "POST", "/api/v1/login", "http://127.0.0.1:9876", `{"password":"correct horse battery staple"}`, nil, "")
+	w := request(h, "GET", "/api/v1/ports", "", "", login.Result().Cookies(), "")
+	if w.Code != 200 {
+		t.Fatalf("ports = %d: %s", w.Code, w.Body.String())
+	}
+	var sockets []ports.Socket
+	if err := json.Unmarshal(w.Body.Bytes(), &sockets); err != nil {
+		t.Fatal(err)
+	}
+	if len(sockets) != 1 || sockets[0].Port != 9876 || sockets[0].Binding != "loopback" {
+		t.Fatalf("sockets = %+v", sockets)
 	}
 }
 

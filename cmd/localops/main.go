@@ -17,6 +17,7 @@ import (
 	"localops/internal/auth"
 	"localops/internal/config"
 	"localops/internal/httpapi"
+	"localops/internal/ports"
 	"localops/internal/system"
 )
 
@@ -56,7 +57,7 @@ func main() {
 		log.Error("listen failed", "error", err)
 		os.Exit(1)
 	}
-	server := &http.Server{Handler: httpapi.NewWithAuth(cfg.Listen, auth.NewManager(credential), system.New("/proc", "/etc")), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
+	server := &http.Server{Handler: httpapi.NewWithAuth(cfg.Listen, auth.NewManager(credential), system.New("/proc", "/etc"), func(ctx context.Context) ([]ports.Socket, error) { return ports.Collect(ctx, "/proc") }), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go func() {

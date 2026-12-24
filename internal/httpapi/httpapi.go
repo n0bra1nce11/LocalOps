@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"localops/internal/auth"
+	"localops/internal/ports"
 	"localops/internal/system"
 )
 
@@ -15,16 +16,18 @@ type SystemCollector interface {
 	Snapshot(context.Context) (system.Snapshot, error)
 }
 
+type PortCollector func(context.Context) ([]ports.Socket, error)
+
 // New exposes only non-sensitive endpoints until session authentication is ready.
 func New(listen string) http.Handler {
-	return newHandler(listen, nil, nil)
+	return newHandler(listen, nil, nil, nil)
 }
 
-func NewWithAuth(listen string, manager *auth.Manager, collector SystemCollector) http.Handler {
-	return newHandler(listen, manager, collector)
+func NewWithAuth(listen string, manager *auth.Manager, collector SystemCollector, portCollector PortCollector) http.Handler {
+	return newHandler(listen, manager, collector, portCollector)
 }
 
-func newHandler(listen string, manager *auth.Manager, collector SystemCollector) http.Handler {
+func newHandler(listen string, manager *auth.Manager, collector SystemCollector, portCollector PortCollector) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/v1/health", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -35,6 +38,32 @@ func newHandler(listen string, manager *auth.Manager, collector SystemCollector)
 		_, _ = w.Write([]byte("{\"status\":\"ok\"}\n"))
 	})
 	if manager != nil {
+		if portCollector != nil {
+			mux.HandleFunc("/api/v1/ports", func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet {
+					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					return
+				}
+				cookie, err := r.Cookie("localops_session")
+				if err != nil {
+					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				if _, ok := manager.Session(cookie.Value); !ok {
+					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+				defer cancel()
+				sockets, err := portCollector(ctx)
+				if err != nil {
+					http.Error(w, "ports unavailable", http.StatusServiceUnavailable)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(sockets)
+			})
+		}
 		if collector != nil {
 			mux.HandleFunc("/api/v1/system", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet {
