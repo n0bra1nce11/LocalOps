@@ -5,6 +5,21 @@ import App from './App';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
+it('requests Docker storage totals on demand',async()=>{
+  let calls=0;
+  vi.stubGlobal('fetch',vi.fn(async(input:string)=>{
+    if(input.endsWith('/session'))return new Response(JSON.stringify({csrf:'test-csrf'}),{status:200});
+    if(input.endsWith('/docker/storage')){calls++;return new Response(JSON.stringify({containers_bytes:100,images_bytes:200,volumes_bytes:300,build_cache_bytes:400,total_bytes:1000,container_count:2,image_count:3,volume_count:4,build_cache_count:5}),{status:200});}
+    if(input.endsWith('/docker'))return new Response(JSON.stringify({timestamp:'2026-12-24T00:00:00Z',status:'available',running:0,containers:[],networks_status:'available',networks:[],volumes_status:'available',volumes:[]}),{status:200});
+    return new Response('',{status:503});
+  }));
+  render(<App/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Docker'}));
+  expect(calls).toBe(0);
+  fireEvent.click(await screen.findByRole('button',{name:'View Docker storage usage'}));
+  await waitFor(()=>expect(calls).toBe(1));
+});
+
 it('requests container logs only after the user opens them',async()=>{
   const id='0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
   let calls=0;

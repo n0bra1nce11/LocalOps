@@ -351,6 +351,31 @@ func TestDockerLogsRequiresSessionAndFullID(t *testing.T) {
 	}
 }
 
+func TestDockerStorageRequiresSession(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "credential.json")
+	if err := auth.Create(path, "correct horse battery staple"); err != nil {
+		t.Fatal(err)
+	}
+	cred, err := auth.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	called := 0
+	h := NewWithAuth("127.0.0.1:9876", auth.NewManager(cred), Sources{DockerStorage: func(context.Context) (docker.DiskUsage, error) {
+		called++
+		return docker.DiskUsage{TotalBytes: 1000}, nil
+	}})
+	endpoint := "/api/v1/docker/storage"
+	if got := request(h, "GET", endpoint, "", "", nil, "").Code; got != 401 {
+		t.Fatalf("anonymous=%d", got)
+	}
+	login := request(h, "POST", "/api/v1/login", "http://127.0.0.1:9876", `{"password":"correct horse battery staple"}`, nil, "")
+	response := request(h, "GET", endpoint, "", "", login.Result().Cookies(), "")
+	if response.Code != 200 || called != 1 || !strings.Contains(response.Body.String(), `"total_bytes":1000`) {
+		t.Fatalf("response=%d body=%s called=%d", response.Code, response.Body.String(), called)
+	}
+}
+
 func TestServicesRouteRequiresSessionAndReportsUnavailableScope(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "credential.json")
 	if err := auth.Create(path, "correct horse battery staple"); err != nil {

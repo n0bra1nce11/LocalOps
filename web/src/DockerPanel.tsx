@@ -4,6 +4,7 @@ export type Container = { id:string; name:string; image:string; created_at:strin
 export type DockerSnapshot = { timestamp:string; status:'available'|'unavailable'|'permission_denied'; containers:Container[]; running:number; networks_status:string; networks:{id:string;name:string;driver:string}[]; volumes_status:string; volumes:{name:string;driver:string}[] };
 export type DockerStats = {id:string;cpu_percent:number|null;memory_used_bytes:number;memory_limit_bytes:number;memory_percent:number|null};
 export type DockerLogs = {id:string;text:string;truncated:boolean};
+export type DockerStorage = {containers_bytes:number;images_bytes:number;volumes_bytes:number;build_cache_bytes:number;total_bytes:number;container_count:number;image_count:number;volume_count:number;build_cache_count:number};
 export type DockerActionRequest = {operation:'start'|'stop'|'restart';id:string;expected_name:string;expected_image:string;expected_created:string;confirmation:string};
 
 export function filterContainers(containers:Container[],query:string,state:string):Container[] {
@@ -11,7 +12,7 @@ export function filterContainers(containers:Container[],query:string,state:strin
   return containers.filter((item)=>(state==='all'||item.state===state)&&(!term||[item.name,item.image,item.compose_project,item.id].some((value)=>value.toLowerCase().includes(term))));
 }
 
-export default function DockerPanel({snapshot,allowedIDs=[],onAction,onStats,onLogs}:{snapshot:DockerSnapshot;allowedIDs?:string[];onAction?:(request:DockerActionRequest)=>Promise<void>;onStats?:(id:string)=>Promise<DockerStats>;onLogs?:(id:string)=>Promise<DockerLogs>}) {
+export default function DockerPanel({snapshot,allowedIDs=[],onAction,onStats,onLogs,onStorage}:{snapshot:DockerSnapshot;allowedIDs?:string[];onAction?:(request:DockerActionRequest)=>Promise<void>;onStats?:(id:string)=>Promise<DockerStats>;onLogs?:(id:string)=>Promise<DockerLogs>;onStorage?:()=>Promise<DockerStorage>}) {
   const [query,setQuery]=useState('');
   const [state,setState]=useState('all');
   const [selected,setSelected]=useState<{container:Container;operation:DockerActionRequest['operation']}|null>(null);
@@ -25,6 +26,9 @@ export default function DockerPanel({snapshot,allowedIDs=[],onAction,onStats,onL
   const [logs,setLogs]=useState<DockerLogs|null>(null);
   const [logsError,setLogsError]=useState('');
   const [logsBusy,setLogsBusy]=useState(false);
+  const [storage,setStorage]=useState<DockerStorage|null>(null);
+  const [storageError,setStorageError]=useState('');
+  const [storageBusy,setStorageBusy]=useState(false);
   const visible=useMemo(()=>filterContainers(snapshot.containers,query,state),[snapshot.containers,query,state]);
   const choose=(container:Container,operation:DockerActionRequest['operation'])=>{setSelected({container,operation});setConfirmation('');setActionError('');};
   const readStats=async(id:string)=>{
@@ -40,6 +44,13 @@ export default function DockerPanel({snapshot,allowedIDs=[],onAction,onStats,onL
     try {setLogs(await onLogs(id));}
     catch {setLogsError('Container logs are unavailable.');}
     finally {setLogsBusy(false);}
+  };
+  const readStorage=async()=>{
+    if(!onStorage) return;
+    setStorageError('');setStorageBusy(true);
+    try {setStorage(await onStorage());}
+    catch {setStorageError('Docker storage usage is unavailable.');}
+    finally {setStorageBusy(false);}
   };
   const run=async()=>{
     if(!selected || !onAction) return;
@@ -59,5 +70,5 @@ export default function DockerPanel({snapshot,allowedIDs=[],onAction,onStats,onL
     {statsBusy && <p role="status">Loading container stats…</p>}{statsError && <p role="alert" className="error">{statsError}</p>}{stats && <div className="panel"><h3>Container resources</h3><p className="mono">{stats.id.slice(0,12)}</p><p><span>{stats.cpu_percent===null?'CPU unavailable':`${stats.cpu_percent}% CPU`}</span> · <span>{stats.memory_percent===null?'Memory percentage unavailable':`${stats.memory_percent}% memory`}</span></p><p>{stats.memory_used_bytes.toLocaleString()} / {stats.memory_limit_bytes.toLocaleString()} bytes</p></div>}
     {logsBusy && <p role="status">Loading container logs…</p>}{logsError && <p role="alert" className="error">{logsError}</p>}{logs && <div className="panel"><div className="panel-heading"><div><h3>Recent container logs</h3><p className="mono">{logs.id.slice(0,12)} · last 200 lines, capped at 64 KiB</p></div><button className="button secondary" aria-label="Hide container logs" onClick={()=>setLogs(null)}>Hide</button></div><p className="subtle">Logs can contain sensitive information.</p>{logs.truncated && <p role="status">Output truncated.</p>}<pre className="mono">{logs.text || 'No recent logs.'}</pre></div>}
     {selected && <div className="dialog-backdrop"><div className="panel confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="docker-action-title"><h2 id="docker-action-title">{selected.operation} {selected.container.name}?</h2><p>Docker container {selected.container.id}. Existing socket permissions apply.</p><label htmlFor="docker-confirm">Type {selected.operation.toUpperCase()} {selected.container.id} to confirm</label><input id="docker-confirm" value={confirmation} onChange={(event)=>setConfirmation(event.target.value)} /><div className="filters"><button className="button secondary" disabled={busy} onClick={()=>{setSelected(null);setConfirmation('');}}>Cancel</button><button className="button primary" disabled={busy || confirmation!==`${selected.operation.toUpperCase()} ${selected.container.id}`} onClick={()=>void run()}>Confirm Docker action</button></div></div></div>}
-  </section><div className="overview-grid"><section className="panel"><h2>Networks</h2>{snapshot.networks_status==='available'?snapshot.networks.length?<ul className="summary-list">{snapshot.networks.map((item)=><li key={item.id}><span>{item.name}</span><strong>{item.driver}</strong></li>)}</ul>:<p className="empty">No Docker networks.</p>:<p className="empty">{snapshot.networks_status==='permission_denied'?'Permission denied':'Unavailable'}</p>}</section><section className="panel"><h2>Volumes</h2>{snapshot.volumes_status==='available'?snapshot.volumes.length?<ul className="summary-list">{snapshot.volumes.map((item)=><li key={item.name}><span>{item.name}</span><strong>{item.driver}</strong></li>)}</ul>:<p className="empty">No Docker volumes.</p>:<p className="empty">{snapshot.volumes_status==='permission_denied'?'Permission denied':'Unavailable'}</p>}</section></div></>;
+  </section><div className="overview-grid"><section className="panel"><h2>Networks</h2>{snapshot.networks_status==='available'?snapshot.networks.length?<ul className="summary-list">{snapshot.networks.map((item)=><li key={item.id}><span>{item.name}</span><strong>{item.driver}</strong></li>)}</ul>:<p className="empty">No Docker networks.</p>:<p className="empty">{snapshot.networks_status==='permission_denied'?'Permission denied':'Unavailable'}</p>}</section><section className="panel"><h2>Volumes</h2>{snapshot.volumes_status==='available'?snapshot.volumes.length?<ul className="summary-list">{snapshot.volumes.map((item)=><li key={item.name}><span>{item.name}</span><strong>{item.driver}</strong></li>)}</ul>:<p className="empty">No Docker volumes.</p>:<p className="empty">{snapshot.volumes_status==='permission_denied'?'Permission denied':'Unavailable'}</p>}</section></div>{onStorage && <section className="panel"><div className="panel-heading"><h2>Docker storage</h2><button className="button secondary" aria-label="View Docker storage usage" disabled={storageBusy} onClick={()=>void readStorage()}>{storageBusy?'Loading…':'View usage'}</button></div>{storageError && <p role="alert" className="error">{storageError}</p>}{storage ? <><p>{storage.total_bytes.toLocaleString()} bytes total</p><ul className="summary-list"><li><span>Containers · {storage.container_count}</span><strong>{storage.containers_bytes.toLocaleString()} bytes</strong></li><li><span>Images · {storage.image_count}</span><strong>{storage.images_bytes.toLocaleString()} bytes</strong></li><li><span>Volumes · {storage.volume_count}</span><strong>{storage.volumes_bytes.toLocaleString()} bytes</strong></li><li><span>Build cache · {storage.build_cache_count}</span><strong>{storage.build_cache_bytes.toLocaleString()} bytes</strong></li></ul></> : <p className="empty">Usage loads on request.</p>}</section>}</>;
 }

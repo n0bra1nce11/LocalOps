@@ -37,3 +37,12 @@ it('loads a bounded log tail on demand and can hide it',async()=>{
   fireEvent.click(screen.getByRole('button',{name:'Hide container logs'}));
   expect(screen.queryByText((_,node)=>node?.tagName==='PRE' && node.textContent==='hello\nerror\n')).toBeNull();
 });
+
+it('shows Docker storage totals only after request',async()=>{
+  const readStorage=vi.fn(async()=>({containers_bytes:100,images_bytes:200,volumes_bytes:300,build_cache_bytes:400,total_bytes:1000,container_count:2,image_count:3,volume_count:4,build_cache_count:5}));
+  render(<DockerPanel snapshot={snapshot} onStorage={readStorage}/>);
+  expect(screen.queryByText('1,000 bytes total')).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'View Docker storage usage'}));
+  await waitFor(()=>expect(readStorage).toHaveBeenCalledOnce());
+  expect(await screen.findByText('1,000 bytes total')).toBeTruthy();
+});

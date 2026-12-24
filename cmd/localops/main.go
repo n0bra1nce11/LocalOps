@@ -92,6 +92,7 @@ func main() {
 	dockerCollector := docker.New()
 	dockerStatsCollector := docker.NewStatsCollector()
 	dockerLogsReader := docker.NewLogsReader()
+	dockerDiskUsage := docker.NewDiskUsageCollector()
 	var processTerminator httpapi.ProcessTerminator
 	if len(cfg.ProcessTerminationAllowlist) > 0 {
 		allowed := make(map[string]bool, len(cfg.ProcessTerminationAllowlist))
@@ -126,7 +127,7 @@ func main() {
 	settingsWrite := func(ctx context.Context, p config.Preferences) (config.SettingsView, error) {
 		return writeSettings(ctx, cfg, dataStore, p)
 	}
-	server := &http.Server{Handler: httpapi.NewWithAuth(cfg.Listen, auth.NewManager(credential), httpapi.Sources{System: systemCollector, Services: serviceCollector.List, Docker: dockerCollector.List, DockerStats: dockerStatsCollector.Read, DockerLogs: dockerLogsReader.Read, Audit: dataStore.RecordEvent, SettingsRead: settingsRead, SettingsWrite: settingsWrite, TerminateProcess: processTerminator, DockerAction: dockerAction, ServiceAction: serviceAction, Ports: func(ctx context.Context) ([]ports.Socket, error) { return ports.Collect(ctx, "/proc") }, Processes: processCollector.List, Network: networkCollector.List, Storage: func(ctx context.Context) ([]storage.Mount, error) {
+	server := &http.Server{Handler: httpapi.NewWithAuth(cfg.Listen, auth.NewManager(credential), httpapi.Sources{System: systemCollector, Services: serviceCollector.List, Docker: dockerCollector.List, DockerStats: dockerStatsCollector.Read, DockerLogs: dockerLogsReader.Read, DockerStorage: dockerDiskUsage.Read, Audit: dataStore.RecordEvent, SettingsRead: settingsRead, SettingsWrite: settingsWrite, TerminateProcess: processTerminator, DockerAction: dockerAction, ServiceAction: serviceAction, Ports: func(ctx context.Context) ([]ports.Socket, error) { return ports.Collect(ctx, "/proc") }, Processes: processCollector.List, Network: networkCollector.List, Storage: func(ctx context.Context) ([]storage.Mount, error) {
 		return storage.Collect(ctx, "/proc/self/mountinfo", storage.RealUsage)
 	}, History: dataStore.History, Activity: dataStore.Events}), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
