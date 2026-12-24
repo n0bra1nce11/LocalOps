@@ -4,3 +4,4 @@
 
 - Established Version 1 requirements, architecture, security model and implementation backlog.
 - Added protected localhost startup, session authentication, procfs system/port visibility, and an initial embedded React dashboard.
+- Added authenticated read-only process inventory and its dashboard page.

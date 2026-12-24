@@ -10,6 +10,7 @@ import (
 
 	"localops/internal/auth"
 	"localops/internal/ports"
+	"localops/internal/processes"
 	"localops/internal/system"
 	"localops/web"
 )
@@ -19,17 +20,24 @@ type SystemCollector interface {
 }
 
 type PortCollector func(context.Context) ([]ports.Socket, error)
+type ProcessCollector func(context.Context) ([]processes.Process, error)
+
+type Sources struct {
+	System    SystemCollector
+	Ports     PortCollector
+	Processes ProcessCollector
+}
 
 // New exposes only non-sensitive endpoints until session authentication is ready.
 func New(listen string) http.Handler {
-	return newHandler(listen, nil, nil, nil)
+	return newHandler(listen, nil, Sources{})
 }
 
-func NewWithAuth(listen string, manager *auth.Manager, collector SystemCollector, portCollector PortCollector) http.Handler {
-	return newHandler(listen, manager, collector, portCollector)
+func NewWithAuth(listen string, manager *auth.Manager, sources Sources) http.Handler {
+	return newHandler(listen, manager, sources)
 }
 
-func newHandler(listen string, manager *auth.Manager, collector SystemCollector, portCollector PortCollector) http.Handler {
+func newHandler(listen string, manager *auth.Manager, sources Sources) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/api/", http.NotFoundHandler())
 	mux.Handle("/", web.Handler())
@@ -42,7 +50,33 @@ func newHandler(listen string, manager *auth.Manager, collector SystemCollector,
 		_, _ = w.Write([]byte("{\"status\":\"ok\"}\n"))
 	})
 	if manager != nil {
-		if portCollector != nil {
+		if sources.Processes != nil {
+			mux.HandleFunc("/api/v1/processes", func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet {
+					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					return
+				}
+				cookie, err := r.Cookie("localops_session")
+				if err != nil {
+					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				if _, ok := manager.Session(cookie.Value); !ok {
+					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+				defer cancel()
+				items, err := sources.Processes(ctx)
+				if err != nil {
+					http.Error(w, "processes unavailable", http.StatusServiceUnavailable)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(items)
+			})
+		}
+		if sources.Ports != nil {
 			mux.HandleFunc("/api/v1/ports", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet {
 					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -59,7 +93,7 @@ func newHandler(listen string, manager *auth.Manager, collector SystemCollector,
 				}
 				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 				defer cancel()
-				sockets, err := portCollector(ctx)
+				sockets, err := sources.Ports(ctx)
 				if err != nil {
 					http.Error(w, "ports unavailable", http.StatusServiceUnavailable)
 					return
@@ -68,7 +102,7 @@ func newHandler(listen string, manager *auth.Manager, collector SystemCollector,
 				_ = json.NewEncoder(w).Encode(sockets)
 			})
 		}
-		if collector != nil {
+		if sources.System != nil {
 			mux.HandleFunc("/api/v1/system", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet {
 					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -85,7 +119,7 @@ func newHandler(listen string, manager *auth.Manager, collector SystemCollector,
 				}
 				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 				defer cancel()
-				snapshot, err := collector.Snapshot(ctx)
+				snapshot, err := sources.System.Snapshot(ctx)
 				if err != nil {
 					http.Error(w, "system metrics unavailable", http.StatusServiceUnavailable)
 					return

@@ -12,6 +12,7 @@ import (
 
 	"localops/internal/auth"
 	"localops/internal/ports"
+	"localops/internal/processes"
 	"localops/internal/system"
 )
 
@@ -25,7 +26,7 @@ func authenticatedHandler(t *testing.T) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return NewWithAuth("127.0.0.1:9876", auth.NewManager(cred), nil, nil)
+	return NewWithAuth("127.0.0.1:9876", auth.NewManager(cred), Sources{})
 }
 
 func TestSystemRouteRequiresSessionAndReturnsRealCollectorData(t *testing.T) {
@@ -54,7 +55,7 @@ func TestSystemRouteRequiresSessionAndReturnsRealCollectorData(t *testing.T) {
 	write(filepath.Join(proc, "stat"), "cpu 100 0 100 800 0 0 0 0 0 0\n")
 	write(filepath.Join(proc, "sys/kernel/osrelease"), "6.1-test\n")
 	write(filepath.Join(etc, "os-release"), "PRETTY_NAME=Fixture Linux\n")
-	h := NewWithAuth("127.0.0.1:9876", auth.NewManager(cred), system.New(proc, etc), nil)
+	h := NewWithAuth("127.0.0.1:9876", auth.NewManager(cred), Sources{System: system.New(proc, etc)})
 	if got := request(h, "GET", "/api/v1/system", "", "", nil, "").Code; got != 401 {
 		t.Fatalf("unauthenticated = %d", got)
 	}
@@ -91,7 +92,7 @@ func TestPortsRouteRequiresSessionAndReturnsLocalSocket(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "net", "tcp"), []byte("header\n0: 0100007F:2694 00000000:0000 0A 0:0 0:0 0 1000 0 12345\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	h := NewWithAuth("127.0.0.1:9876", auth.NewManager(cred), nil, func(ctx context.Context) ([]ports.Socket, error) { return ports.Collect(ctx, root) })
+	h := NewWithAuth("127.0.0.1:9876", auth.NewManager(cred), Sources{Ports: func(ctx context.Context) ([]ports.Socket, error) { return ports.Collect(ctx, root) }})
 	if got := request(h, "GET", "/api/v1/ports", "", "", nil, "").Code; got != 401 {
 		t.Fatalf("unauthenticated = %d", got)
 	}
@@ -106,6 +107,28 @@ func TestPortsRouteRequiresSessionAndReturnsLocalSocket(t *testing.T) {
 	}
 	if len(sockets) != 1 || sockets[0].Port != 9876 || sockets[0].Binding != "loopback" {
 		t.Fatalf("sockets = %+v", sockets)
+	}
+}
+
+func TestProcessesRouteRequiresSession(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "credential.json")
+	if err := auth.Create(path, "correct horse battery staple"); err != nil {
+		t.Fatal(err)
+	}
+	cred, err := auth.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := NewWithAuth("127.0.0.1:9876", auth.NewManager(cred), Sources{Processes: func(context.Context) ([]processes.Process, error) {
+		return []processes.Process{{PID: 42, Name: "dev-server", Owner: "user"}}, nil
+	}})
+	if got := request(h, "GET", "/api/v1/processes", "", "", nil, "").Code; got != 401 {
+		t.Fatalf("unauthenticated = %d", got)
+	}
+	login := request(h, "POST", "/api/v1/login", "http://127.0.0.1:9876", `{"password":"correct horse battery staple"}`, nil, "")
+	w := request(h, "GET", "/api/v1/processes", "", "", login.Result().Cookies(), "")
+	if w.Code != 200 || !bytes.Contains(w.Body.Bytes(), []byte(`"pid":42`)) {
+		t.Fatalf("processes = %d: %s", w.Code, w.Body.String())
 	}
 }
 

@@ -8,7 +8,7 @@ All API routes use `/api/v1`. A structured JSON error shape is planned; current 
 | `GET /api/v1/overview` | combined snapshot | planned |
 | `GET /api/v1/system` | procfs host snapshot; requires session cookie | implemented initial subset |
 | `GET /api/v1/ports` | local procfs socket inventory; requires session cookie | implemented initial subset |
-| `GET /api/v1/processes` | process inventory | planned |
+| `GET /api/v1/processes` | read-only procfs process inventory; requires session cookie | implemented initial subset |
 | `GET /api/v1/docker/*` | Docker visibility | planned |
 | `GET /api/v1/services` | systemd visibility | planned |
 | `GET /api/v1/storage` | filesystem stats | planned |
@@ -24,3 +24,5 @@ Final response shapes and management routes will be documented when implemented 
 Current auth routes: `POST /api/v1/login` accepts `{"password":"..."}` from the exact local Origin, returns `{"csrf":"..."}` and an HttpOnly SameSite=Strict session cookie. Five failed guesses block login for one minute. `GET /api/v1/session` returns the CSRF value for a valid cookie. `POST /api/v1/logout` requires the cookie, exact local Origin and `X-CSRF-Token`, then revokes the session. The session lasts at most eight hours. The system response includes timestamp, hostname, OS, kernel, uptime, CPU percentage (null on first sample), load averages, and memory/swap bytes. Other required system metrics remain pending.
 
 The current ports response is an array of `{port,protocol,state,address,family,binding,pid,process_name}`. `binding` is `loopback` or `non_loopback`; non-loopback does not establish external reachability. PID/name are null when procfs ownership is inaccessible. Docker mappings and filtering are pending.
+
+The current process response is an array of `{pid,ppid,name,uid,owner,state,start_time,cpu_percent,memory_bytes,memory_percent}`. CPU is null on first sample or after PID identity changes. Processes inaccessible through procfs are omitted. The route is read-only; termination is not implemented.
