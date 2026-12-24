@@ -5,6 +5,18 @@ import App from './App';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
+it('shows real systemd services and unavailable user bus', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+    if (input.endsWith('/session')) return new Response(JSON.stringify({ csrf: 'test-csrf' }), { status: 200 });
+    if (input.endsWith('/services')) return new Response(JSON.stringify({ timestamp: '2026-12-24T00:00:00Z', system: { status: 'available', running: 1, failed: 0, services: [{ name: 'demo.service', description: 'Demo', active_state: 'active', sub_state: 'running', unit_file_state: 'enabled' }] }, user: { status: 'unavailable', running: 0, failed: 0, services: [] } }), { status: 200 });
+    return new Response('', { status: 503 });
+  }));
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Services' }));
+  await waitFor(() => expect(screen.getByText('demo.service')).toBeTruthy());
+  expect(screen.getByText(/Unavailable — systemd/)).toBeTruthy();
+});
+
 it('shows authenticated real process data on the Processes page', async () => {
   vi.stubGlobal('fetch', vi.fn(async (input: string) => {
     if (input.endsWith('/session')) return new Response(JSON.stringify({ csrf: 'test-csrf' }), { status: 200 });

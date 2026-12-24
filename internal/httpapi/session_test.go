@@ -15,10 +15,27 @@ import (
 	"localops/internal/network"
 	"localops/internal/ports"
 	"localops/internal/processes"
+	"localops/internal/services"
 	"localops/internal/storage"
 	"localops/internal/store"
 	"localops/internal/system"
 )
+
+func TestServicesRouteRequiresSessionAndReportsUnavailableScope(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "credential.json")
+	if err := auth.Create(path, "correct horse battery staple"); err != nil { t.Fatal(err) }
+	cred, err := auth.Open(path)
+	if err != nil { t.Fatal(err) }
+	h := NewWithAuth("127.0.0.1:9876", auth.NewManager(cred), Sources{Services: func(context.Context) services.Snapshot {
+		return services.Snapshot{System: services.Scope{Status: "available", Services: []services.Service{{Name: "demo.service", ActiveState: "active"}}, Running: 1}, User: services.Scope{Status: "permission_denied", Services: []services.Service{}}}
+	}})
+	if got := request(h, "GET", "/api/v1/services", "", "", nil, "").Code; got != 401 { t.Fatalf("unauthenticated = %d", got) }
+	login := request(h, "POST", "/api/v1/login", "http://127.0.0.1:9876", `{"password":"correct horse battery staple"}`, nil, "")
+	w := request(h, "GET", "/api/v1/services", "", "", login.Result().Cookies(), "")
+	if w.Code != 200 || !bytes.Contains(w.Body.Bytes(), []byte(`"name":"demo.service"`)) || !bytes.Contains(w.Body.Bytes(), []byte(`"status":"permission_denied"`)) {
+		t.Fatalf("services = %d: %s", w.Code, w.Body.String())
+	}
+}
 
 func authenticatedHandler(t *testing.T) http.Handler {
 	t.Helper()

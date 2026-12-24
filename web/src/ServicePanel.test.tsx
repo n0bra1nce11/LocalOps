@@ -1,0 +1,21 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { expect, it } from 'vitest';
+import ServicePanel, { filterServices, type ServiceSnapshot } from './ServicePanel';
+
+const snapshot: ServiceSnapshot = { timestamp: '2026-12-24T00:00:00Z', system: { status: 'available', running: 1, failed: 1, services: [
+  { name: 'alpha.service', description: 'Alpha', active_state: 'active', sub_state: 'running', unit_file_state: 'enabled' },
+  { name: 'failed.service', description: 'Failed unit', active_state: 'failed', sub_state: 'failed', unit_file_state: 'disabled' },
+] }, user: { status: 'permission_denied', running: 0, failed: 0, services: [] } };
+
+it('filters service inventory', () => {
+  expect(filterServices(snapshot.system.services, 'failed', 'all').map((s) => s.name)).toEqual(['failed.service']);
+  expect(filterServices(snapshot.system.services, '', 'failed').map((s) => s.name)).toEqual(['failed.service']);
+});
+
+it('shows actual scope status and failed units', () => {
+  const html = renderToStaticMarkup(<ServicePanel snapshot={snapshot} />);
+  expect(html).toContain('alpha.service');
+  expect(html).toContain('failed.service');
+  expect(html).toContain('Permission denied');
+  expect(html).toContain('1 failed');
+});

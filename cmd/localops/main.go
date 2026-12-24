@@ -21,6 +21,7 @@ import (
 	"localops/internal/network"
 	"localops/internal/ports"
 	"localops/internal/processes"
+	"localops/internal/services"
 	"localops/internal/storage"
 	"localops/internal/store"
 	"localops/internal/system"
@@ -81,7 +82,8 @@ func main() {
 	processCollector := processes.New("/proc", ticks)
 	networkCollector := network.New("/proc/net/dev", network.RealInterfaces)
 	systemCollector := system.New("/proc", "/etc")
-	server := &http.Server{Handler: httpapi.NewWithAuth(cfg.Listen, auth.NewManager(credential), httpapi.Sources{System: systemCollector, Ports: func(ctx context.Context) ([]ports.Socket, error) { return ports.Collect(ctx, "/proc") }, Processes: processCollector.List, Network: networkCollector.List, Storage: func(ctx context.Context) ([]storage.Mount, error) {
+	serviceCollector := services.New()
+	server := &http.Server{Handler: httpapi.NewWithAuth(cfg.Listen, auth.NewManager(credential), httpapi.Sources{System: systemCollector, Services: serviceCollector.List, Ports: func(ctx context.Context) ([]ports.Socket, error) { return ports.Collect(ctx, "/proc") }, Processes: processCollector.List, Network: networkCollector.List, Storage: func(ctx context.Context) ([]storage.Mount, error) {
 		return storage.Collect(ctx, "/proc/self/mountinfo", storage.RealUsage)
 	}, History: dataStore.History, Activity: dataStore.Events}), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

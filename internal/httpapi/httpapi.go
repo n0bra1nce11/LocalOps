@@ -13,6 +13,7 @@ import (
 	"localops/internal/network"
 	"localops/internal/ports"
 	"localops/internal/processes"
+	"localops/internal/services"
 	"localops/internal/storage"
 	"localops/internal/store"
 	"localops/internal/system"
@@ -29,6 +30,7 @@ type StorageCollector func(context.Context) ([]storage.Mount, error)
 type NetworkCollector func(context.Context) ([]network.Interface, error)
 type HistoryReader func(context.Context, time.Time, int) ([]store.MetricSample, error)
 type ActivityReader func(context.Context, string, int) ([]store.Event, error)
+type ServiceCollector func(context.Context) services.Snapshot
 
 type Sources struct {
 	System    SystemCollector
@@ -38,6 +40,7 @@ type Sources struct {
 	Network   NetworkCollector
 	History   HistoryReader
 	Activity  ActivityReader
+	Services  ServiceCollector
 }
 
 // New exposes only non-sensitive endpoints until session authentication is ready.
@@ -62,6 +65,27 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		_, _ = w.Write([]byte("{\"status\":\"ok\"}\n"))
 	})
 	if manager != nil {
+		if sources.Services != nil {
+			mux.HandleFunc("/api/v1/services", func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet {
+					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					return
+				}
+				cookie, err := r.Cookie("localops_session")
+				if err != nil {
+					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				if _, ok := manager.Session(cookie.Value); !ok {
+					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+				defer cancel()
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(sources.Services(ctx))
+			})
+		}
 		if sources.History != nil {
 			mux.HandleFunc("/api/v1/history", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet {
