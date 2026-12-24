@@ -16,11 +16,13 @@ import (
 
 	"localops/internal/auth"
 	"localops/internal/config"
+	"localops/internal/history"
 	"localops/internal/httpapi"
 	"localops/internal/network"
 	"localops/internal/ports"
 	"localops/internal/processes"
 	"localops/internal/storage"
+	"localops/internal/store"
 	"localops/internal/system"
 )
 
@@ -60,17 +62,69 @@ func main() {
 		log.Error("listen failed", "error", err)
 		os.Exit(1)
 	}
+	dataStore, err := store.Open(filepath.Join(cfg.StateDir, "history.db"))
+	if err != nil {
+		log.Error("state database unavailable", "error", err)
+		_ = listener.Close()
+		os.Exit(1)
+	}
+	defer dataStore.Close()
+	if err := dataStore.RecordEvent(context.Background(), store.Event{At: time.Now().UTC(), Type: "startup", Module: "app", Outcome: "ok"}); err != nil {
+		log.Error("startup audit failed", "error", err)
+		_ = listener.Close()
+		os.Exit(1)
+	}
 	ticks, err := processes.ClockTicks()
 	if err != nil {
 		log.Warn("process clock ticks unavailable", "error", err)
 	}
 	processCollector := processes.New("/proc", ticks)
 	networkCollector := network.New("/proc/net/dev", network.RealInterfaces)
-	server := &http.Server{Handler: httpapi.NewWithAuth(cfg.Listen, auth.NewManager(credential), httpapi.Sources{System: system.New("/proc", "/etc"), Ports: func(ctx context.Context) ([]ports.Socket, error) { return ports.Collect(ctx, "/proc") }, Processes: processCollector.List, Network: networkCollector.List, Storage: func(ctx context.Context) ([]storage.Mount, error) {
+	systemCollector := system.New("/proc", "/etc")
+	server := &http.Server{Handler: httpapi.NewWithAuth(cfg.Listen, auth.NewManager(credential), httpapi.Sources{System: systemCollector, Ports: func(ctx context.Context) ([]ports.Socket, error) { return ports.Collect(ctx, "/proc") }, Processes: processCollector.List, Network: networkCollector.List, Storage: func(ctx context.Context) ([]storage.Mount, error) {
 		return storage.Collect(ctx, "/proc/self/mountinfo", storage.RealUsage)
-	}}), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
+	}, History: dataStore.History, Activity: dataStore.Events}), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	collected := make(chan struct{})
+	go func() {
+		defer close(collected)
+		collectTicker := time.NewTicker(cfg.CollectionInterval)
+		pruneTicker := time.NewTicker(time.Hour)
+		defer collectTicker.Stop()
+		defer pruneTicker.Stop()
+		collectionFailed := false
+		collect := func() {
+			sampleCtx, cancel := context.WithTimeout(ctx, cfg.CollectionInterval)
+			defer cancel()
+			if err := history.Record(sampleCtx, systemCollector, dataStore); err != nil {
+				if !collectionFailed {
+					log.Error("metric collection failed", "error", err)
+					_ = dataStore.RecordEvent(context.Background(), store.Event{At: time.Now().UTC(), Type: "module_error", Module: "system", Outcome: "unavailable"})
+				}
+				collectionFailed = true
+			} else {
+				collectionFailed = false
+			}
+		}
+		prune := func() {
+			if err := dataStore.Prune(ctx, time.Now().Add(-cfg.HistoryRetention)); err != nil {
+				log.Error("history retention failed", "error", err)
+			}
+		}
+		prune()
+		collect()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-collectTicker.C:
+				collect()
+			case <-pruneTicker.C:
+				prune()
+			}
+		}
+	}()
 	go func() {
 		<-ctx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -82,7 +136,13 @@ func main() {
 	log.Info("started", "address", cfg.Listen)
 	if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Error("server failed", "error", err)
+		stop()
+		<-collected
 		os.Exit(1)
+	}
+	<-collected
+	if err := dataStore.RecordEvent(context.Background(), store.Event{At: time.Now().UTC(), Type: "shutdown", Module: "app", Outcome: "ok"}); err != nil {
+		log.Error("shutdown audit failed", "error", err)
 	}
 	log.Info("stopped")
 }

@@ -118,3 +118,24 @@ func TestOpenRejectsWorldReadableDatabase(t *testing.T) {
 		t.Fatal("unsafe permissions accepted")
 	}
 }
+
+func TestHistoryLimitReturnsLatestSamplesInTimeOrder(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "localops", "history.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	base := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)
+	for i := 0; i < 3; i++ {
+		if err := s.AppendMetric(context.Background(), MetricSample{At: base.Add(time.Duration(i) * time.Second), MemoryUsedBytes: uint64(i)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	items, err := s.History(context.Background(), base, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 2 || items[0].MemoryUsedBytes != 1 || items[1].MemoryUsedBytes != 2 {
+		t.Fatalf("latest=%+v", items)
+	}
+}

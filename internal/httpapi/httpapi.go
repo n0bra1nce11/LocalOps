@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"localops/internal/ports"
 	"localops/internal/processes"
 	"localops/internal/storage"
+	"localops/internal/store"
 	"localops/internal/system"
 	"localops/web"
 )
@@ -25,6 +27,8 @@ type PortCollector func(context.Context) ([]ports.Socket, error)
 type ProcessCollector func(context.Context) ([]processes.Process, error)
 type StorageCollector func(context.Context) ([]storage.Mount, error)
 type NetworkCollector func(context.Context) ([]network.Interface, error)
+type HistoryReader func(context.Context, time.Time, int) ([]store.MetricSample, error)
+type ActivityReader func(context.Context, string, int) ([]store.Event, error)
 
 type Sources struct {
 	System    SystemCollector
@@ -32,6 +36,8 @@ type Sources struct {
 	Processes ProcessCollector
 	Storage   StorageCollector
 	Network   NetworkCollector
+	History   HistoryReader
+	Activity  ActivityReader
 }
 
 // New exposes only non-sensitive endpoints until session authentication is ready.
@@ -56,6 +62,97 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		_, _ = w.Write([]byte("{\"status\":\"ok\"}\n"))
 	})
 	if manager != nil {
+		if sources.History != nil {
+			mux.HandleFunc("/api/v1/history", func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet {
+					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					return
+				}
+				cookie, err := r.Cookie("localops_session")
+				if err != nil {
+					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				if _, ok := manager.Session(cookie.Value); !ok {
+					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				query := r.URL.Query()
+				if len(query["since"]) > 1 || len(query["limit"]) > 1 {
+					http.Error(w, "invalid query", http.StatusBadRequest)
+					return
+				}
+				since := time.Now().Add(-7 * 24 * time.Hour)
+				if value := query.Get("since"); value != "" {
+					since, err = time.Parse(time.RFC3339, value)
+					if err != nil {
+						http.Error(w, "invalid since", http.StatusBadRequest)
+						return
+					}
+				}
+				limit := 1000
+				if value := query.Get("limit"); value != "" {
+					limit, err = strconv.Atoi(value)
+					if err != nil || limit < 1 || limit > 10000 {
+						http.Error(w, "invalid limit", http.StatusBadRequest)
+						return
+					}
+				}
+				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+				defer cancel()
+				items, err := sources.History(ctx, since, limit)
+				if err != nil {
+					http.Error(w, "history unavailable", http.StatusServiceUnavailable)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(items)
+			})
+		}
+		if sources.Activity != nil {
+			mux.HandleFunc("/api/v1/activity", func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet {
+					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					return
+				}
+				cookie, err := r.Cookie("localops_session")
+				if err != nil {
+					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				if _, ok := manager.Session(cookie.Value); !ok {
+					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				query := r.URL.Query()
+				if len(query["module"]) > 1 || len(query["limit"]) > 1 {
+					http.Error(w, "invalid query", http.StatusBadRequest)
+					return
+				}
+				module := query.Get("module")
+				if len(module) > 64 || strings.ContainsAny(module, "\r\n\x00") {
+					http.Error(w, "invalid module", http.StatusBadRequest)
+					return
+				}
+				limit := 100
+				if value := query.Get("limit"); value != "" {
+					limit, err = strconv.Atoi(value)
+					if err != nil || limit < 1 || limit > 1000 {
+						http.Error(w, "invalid limit", http.StatusBadRequest)
+						return
+					}
+				}
+				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+				defer cancel()
+				items, err := sources.Activity(ctx, module, limit)
+				if err != nil {
+					http.Error(w, "activity unavailable", http.StatusServiceUnavailable)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(items)
+			})
+		}
 		if sources.Network != nil {
 			mux.HandleFunc("/api/v1/network", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet {

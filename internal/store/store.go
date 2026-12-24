@@ -101,7 +101,7 @@ func (s *Store) History(ctx context.Context, since time.Time, limit int) ([]Metr
 	if limit < 1 || limit > 10000 {
 		return nil, errors.New("limit must be 1..10000")
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT at_ms,cpu_percent,memory_used_bytes,swap_used_bytes FROM metrics WHERE at_ms>=? ORDER BY at_ms ASC LIMIT ?`, since.UnixMilli(), limit)
+	rows, err := s.db.QueryContext(ctx, `SELECT at_ms,cpu_percent,memory_used_bytes,swap_used_bytes FROM metrics WHERE at_ms>=? ORDER BY at_ms DESC LIMIT ?`, since.UnixMilli(), limit)
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +120,13 @@ func (s *Store) History(ctx context.Context, since time.Time, limit int) ([]Metr
 		}
 		items = append(items, item)
 	}
-	return items, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for i, j := 0, len(items)-1; i < j; i, j = i+1, j-1 {
+		items[i], items[j] = items[j], items[i]
+	}
+	return items, nil
 }
 
 func (s *Store) RecordEvent(ctx context.Context, event Event) error {

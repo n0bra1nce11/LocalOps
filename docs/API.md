@@ -13,8 +13,9 @@ All API routes use `/api/v1`. A structured JSON error shape is planned; current 
 | `GET /api/v1/services` | systemd visibility | planned |
 | `GET /api/v1/storage` | local mounts and statfs usage; requires session cookie | implemented initial subset |
 | `GET /api/v1/network` | local interface addresses, counters and rates; requires session cookie | implemented initial subset |
-| `GET /api/v1/activity` | filtered audit events | planned |
+| `GET /api/v1/activity` | filtered local audit events; requires session cookie | implemented initial subset |
 | `GET/PUT /api/v1/settings` | application preferences | planned |
+| `GET /api/v1/history` | persisted resource samples; requires session cookie | implemented initial subset |
 | `GET /api/v1/events` | SSE snapshots | planned |
 
 Final response shapes and management routes will be documented when implemented and tested.
@@ -28,3 +29,5 @@ The current ports response is an array of `{port,protocol,state,address,family,b
 The current process response is an array of `{pid,ppid,name,uid,owner,state,start_time,cpu_percent,memory_bytes,memory_percent}`. CPU is null on first sample or after PID identity changes. Processes inaccessible through procfs are omitted. The route is read-only; termination is not implemented.
 
 Storage returns `{source,filesystem,mount_point,status,usage}` per mount. `usage` is null and status `unavailable` when statfs fails. Network returns `{name,status,addresses,counters_available,received_bytes,transmitted_bytes,download_bytes_per_second,upload_bytes_per_second}`. Speeds are null before a second sample or if counters reset. Directory scans, disk I/O, network history and management are pending.
+
+History accepts optional `since` (RFC3339, default last seven days) and `limit` (1–10000, default 1000). It returns the latest matching metric samples in time order, with `at`, nullable `cpu_percent`, `memory_used_bytes`, and `swap_used_bytes`. Activity accepts optional `module` and `limit` (1–1000, default 100) and returns newest first with `at`, `type`, `module`, `outcome`, and optional `target`. Startup, shutdown and first occurrence of a system collection failure are recorded; full authorization/action audit coverage is pending.

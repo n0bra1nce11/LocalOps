@@ -45,3 +45,43 @@ it('shows authenticated local interface counters on the Network page', async () 
   await waitFor(() => expect(screen.getByText('192.0.2.10/24')).toBeTruthy());
   expect(screen.queryByText('Network is unavailable')).toBeNull();
 });
+
+it('shows recorded activity on the Activity page', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+    if (input.endsWith('/session')) return new Response(JSON.stringify({ csrf: 'test-csrf' }), { status: 200 });
+    if (input.endsWith('/activity')) return new Response(JSON.stringify([{ at: '2026-12-24T00:00:00Z', type: 'startup', module: 'app', outcome: 'ok' }]), { status: 200 });
+    return new Response('', { status: 503 });
+  }));
+  render(<App />);
+  const activityNav = await screen.findByRole('button', { name: 'Activity' });
+  fireEvent.click(activityNav);
+  await waitFor(() => expect(screen.getByText('startup')).toBeTruthy());
+  expect(screen.queryByText('Activity is unavailable')).toBeNull();
+});
+
+it('loads persisted resource samples into the overview chart', async () => {
+  vi.stubGlobal('ResizeObserver', class { constructor(private callback: (entries: { contentRect: { width: number; height: number } }[]) => void) {} observe() { this.callback([{ contentRect: { width: 600, height: 300 } }]); } unobserve() {} disconnect() {} });
+  vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+    if (input.endsWith('/session')) return new Response(JSON.stringify({ csrf: 'test-csrf' }), { status: 200 });
+    if (input.endsWith('/history?limit=1000')) return new Response(JSON.stringify([
+      { at: '2026-12-24T00:00:00Z', cpu_percent: null, memory_used_bytes: 100, swap_used_bytes: 0 },
+      { at: '2026-12-24T00:00:02Z', cpu_percent: 10, memory_used_bytes: 120, swap_used_bytes: 0 },
+      { at: '2026-12-24T00:00:04Z', cpu_percent: 12, memory_used_bytes: 130, swap_used_bytes: 0 },
+    ]), { status: 200 });
+    return new Response('', { status: 503 });
+  }));
+  render(<App />);
+  await waitFor(() => expect(screen.getByText('3 samples')).toBeTruthy());
+});
+
+it('shows recent local processes and activity on overview', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+    if (input.endsWith('/session')) return new Response(JSON.stringify({ csrf: 'test-csrf' }), { status: 200 });
+    if (input.endsWith('/processes')) return new Response(JSON.stringify([{ pid: 42, ppid: 1, name: 'dev server', uid: 1000, owner: 'student', state: 'running', start_time: '2026-12-24T00:00:00Z', cpu_percent: 10, memory_bytes: 1024, memory_percent: 1 }]), { status: 200 });
+    if (input.endsWith('/activity')) return new Response(JSON.stringify([{ at: '2026-12-24T00:00:00Z', type: 'startup', module: 'app', outcome: 'ok' }]), { status: 200 });
+    return new Response('', { status: 503 });
+  }));
+  render(<App />);
+  await waitFor(() => expect(screen.getByText('dev server')).toBeTruthy());
+  expect(screen.getByText('startup')).toBeTruthy();
+});

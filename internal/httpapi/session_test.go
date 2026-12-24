@@ -9,12 +9,14 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"localops/internal/auth"
 	"localops/internal/network"
 	"localops/internal/ports"
 	"localops/internal/processes"
 	"localops/internal/storage"
+	"localops/internal/store"
 	"localops/internal/system"
 )
 
@@ -175,6 +177,42 @@ func TestNetworkRouteRequiresSession(t *testing.T) {
 	w := request(h, "GET", "/api/v1/network", "", "", login.Result().Cookies(), "")
 	if w.Code != 200 || !bytes.Contains(w.Body.Bytes(), []byte(`"name":"lo"`)) {
 		t.Fatalf("network = %d: %s", w.Code, w.Body.String())
+	}
+}
+
+func TestHistoryAndActivityRoutesValidateRequests(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "credential.json")
+	if err := auth.Create(path, "correct horse battery staple"); err != nil {
+		t.Fatal(err)
+	}
+	cred, err := auth.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)
+	h := NewWithAuth("127.0.0.1:9876", auth.NewManager(cred), Sources{
+		History: func(context.Context, time.Time, int) ([]store.MetricSample, error) {
+			return []store.MetricSample{{At: at, MemoryUsedBytes: 100}}, nil
+		},
+		Activity: func(context.Context, string, int) ([]store.Event, error) {
+			return []store.Event{{At: at, Type: "startup", Module: "app", Outcome: "ok"}}, nil
+		},
+	})
+	if got := request(h, "GET", "/api/v1/history", "", "", nil, "").Code; got != 401 {
+		t.Fatalf("unauth history=%d", got)
+	}
+	login := request(h, "POST", "/api/v1/login", "http://127.0.0.1:9876", `{"password":"correct horse battery staple"}`, nil, "")
+	cookies := login.Result().Cookies()
+	for _, path := range []string{"/api/v1/history?since=bad", "/api/v1/history?limit=1000000", "/api/v1/activity?limit=-1"} {
+		if got := request(h, "GET", path, "", "", cookies, "").Code; got != 400 {
+			t.Errorf("%s: %d", path, got)
+		}
+	}
+	if w := request(h, "GET", "/api/v1/history?since=2026-12-01T00:00:00Z", "", "", cookies, ""); w.Code != 200 || !bytes.Contains(w.Body.Bytes(), []byte(`"memory_used_bytes":100`)) {
+		t.Fatalf("history=%d: %s", w.Code, w.Body.String())
+	}
+	if w := request(h, "GET", "/api/v1/activity?module=app", "", "", cookies, ""); w.Code != 200 || !bytes.Contains(w.Body.Bytes(), []byte(`"type":"startup"`)) {
+		t.Fatalf("activity=%d: %s", w.Code, w.Body.String())
 	}
 }
 

@@ -5,10 +5,12 @@ import { filterSockets, formatBytes, Metric, SystemPanel, type Socket, type Syst
 import ProcessPanel, { type Process } from './ProcessPanel';
 import StoragePanel, { type Mount } from './StoragePanel';
 import NetworkPanel, { type NetworkInterface } from './NetworkPanel';
+import ActivityPanel, { type AuditEvent } from './ActivityPanel';
 
 type Page = 'Overview' | 'System' | 'Ports' | 'Processes' | 'Docker' | 'Services' | 'Storage' | 'Network' | 'Activity' | 'Settings';
 type AuthState = 'checking' | 'signed_out' | 'signed_in';
-type HistoryPoint = { time: string; cpu: number | null; memory: number };
+type HistoryPoint = { at: string; cpu: number | null; memoryBytes: number };
+type HistorySample = { at: string; cpu_percent: number | null; memory_used_bytes: number; swap_used_bytes: number };
 
 const navigation: { name: Page; icon: typeof Activity }[] = [
   { name: 'Overview', icon: Activity }, { name: 'System', icon: Cpu }, { name: 'Ports', icon: Plug },
@@ -47,14 +49,19 @@ export default function App() {
   const [theme, setTheme] = useState<'dark' | 'light'>(() => typeof localStorage === 'undefined' ? 'dark' : localStorage.getItem('localops-theme') === 'light' ? 'light' : 'dark');
   const [system, setSystem] = useState<SystemSnapshot | null>(null);
   const [sockets, setSockets] = useState<Socket[]>([]);
+  const [portsLoaded, setPortsLoaded] = useState(false);
   const [processes, setProcesses] = useState<Process[]>([]);
+  const [processesLoaded, setProcessesLoaded] = useState(false);
   const [mounts, setMounts] = useState<Mount[]>([]);
   const [interfaces, setInterfaces] = useState<NetworkInterface[]>([]);
+  const [events, setEvents] = useState<AuditEvent[]>([]);
+  const [activityLoaded, setActivityLoaded] = useState(false);
   const [systemError, setSystemError] = useState('');
   const [portsError, setPortsError] = useState('');
   const [processError, setProcessError] = useState('');
   const [storageError, setStorageError] = useState('');
   const [networkError, setNetworkError] = useState('');
+  const [activityError, setActivityError] = useState('');
   const [history, setHistory] = useState<HistoryPoint[]>([]);
 
   useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem('localops-theme', theme); }, [theme]);
@@ -71,15 +78,15 @@ export default function App() {
         const value = await readJSON<SystemSnapshot>('/api/v1/system');
         if (!active) return;
         setSystem(value); setSystemError('');
-        setHistory((points) => [...points, { time: new Date(value.timestamp).toLocaleTimeString(), cpu: value.cpu_percent, memory: value.memory_total_bytes > 0 ? 100 * (value.memory_total_bytes - value.memory_available_bytes) / value.memory_total_bytes : 0 }].slice(-120));
+        setHistory((points) => [...points, { at: value.timestamp, cpu: value.cpu_percent, memoryBytes: value.memory_total_bytes - value.memory_available_bytes }].slice(-1000));
       } catch (error) { if (active) setSystemError(error instanceof Error && error.message === '401' ? 'Session expired. Sign in again.' : 'System data is unavailable.'); }
     };
     const loadPorts = async () => {
-      try { const value = await readJSON<Socket[]>('/api/v1/ports'); if (active) { setSockets(value); setPortsError(''); } }
+      try { const value = await readJSON<Socket[]>('/api/v1/ports'); if (active) { setSockets(value); setPortsLoaded(true); setPortsError(''); } }
       catch { if (active) setPortsError('Port inventory is unavailable.'); }
     };
     const loadProcesses = async () => {
-      try { const value = await readJSON<Process[]>('/api/v1/processes'); if (active) { setProcesses(value); setProcessError(''); } }
+      try { const value = await readJSON<Process[]>('/api/v1/processes'); if (active) { setProcesses(value); setProcessesLoaded(true); setProcessError(''); } }
       catch { if (active) setProcessError('Process inventory is unavailable.'); }
     };
     const loadStorage = async () => {
@@ -90,13 +97,28 @@ export default function App() {
       try { const value = await readJSON<NetworkInterface[]>('/api/v1/network'); if (active) { setInterfaces(value); setNetworkError(''); } }
       catch { if (active) setNetworkError('Network information is unavailable.'); }
     };
-    void loadSystem(); void loadPorts(); void loadProcesses(); void loadStorage(); void loadNetwork();
+    const loadActivity = async () => {
+      try { const value = await readJSON<AuditEvent[]>('/api/v1/activity'); if (active) { setEvents(value); setActivityLoaded(true); setActivityError(''); } }
+      catch { if (active) setActivityError('Activity is unavailable.'); }
+    };
+    const loadHistory = async () => {
+      try {
+        const values = await readJSON<HistorySample[]>('/api/v1/history?limit=1000');
+        if (active) setHistory((current) => {
+          const byTime = new Map(current.map((point) => [point.at, point]));
+          for (const value of values) byTime.set(value.at, { at: value.at, cpu: value.cpu_percent, memoryBytes: value.memory_used_bytes });
+          return [...byTime.values()].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(-1000);
+        });
+      } catch { /* Live samples remain visible when history is unavailable. */ }
+    };
+    void loadSystem(); void loadPorts(); void loadProcesses(); void loadStorage(); void loadNetwork(); void loadActivity(); void loadHistory();
     const systemTimer = window.setInterval(() => { void loadSystem(); }, 2000);
     const portsTimer = window.setInterval(() => { void loadPorts(); }, 5000);
     const processTimer = window.setInterval(() => { void loadProcesses(); }, 5000);
     const storageTimer = window.setInterval(() => { void loadStorage(); }, 30000);
     const networkTimer = window.setInterval(() => { void loadNetwork(); }, 2000);
-    return () => { active = false; window.clearInterval(systemTimer); window.clearInterval(portsTimer); window.clearInterval(processTimer); window.clearInterval(storageTimer); window.clearInterval(networkTimer); };
+    const activityTimer = window.setInterval(() => { void loadActivity(); }, 30000);
+    return () => { active = false; window.clearInterval(systemTimer); window.clearInterval(portsTimer); window.clearInterval(processTimer); window.clearInterval(storageTimer); window.clearInterval(networkTimer); window.clearInterval(activityTimer); };
   }, [auth]);
 
   const signIn = async (event: React.FormEvent) => {
@@ -106,14 +128,14 @@ export default function App() {
   };
   const signOut = async () => {
     try { await fetch('/api/v1/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf } }); }
-    finally { setAuth('signed_out'); setCSRF(''); setSystem(null); setSockets([]); setProcesses([]); setMounts([]); setInterfaces([]); setHistory([]); setPage('Overview'); }
+    finally { setAuth('signed_out'); setCSRF(''); setSystem(null); setSockets([]); setPortsLoaded(false); setProcesses([]); setProcessesLoaded(false); setMounts([]); setInterfaces([]); setEvents([]); setActivityLoaded(false); setHistory([]); setPage('Overview'); }
   };
 
   if (auth === 'checking') return <main className="auth-screen"><div className="auth-card"><span className="brand-mark"><Activity size={22} /></span><h1>LocalOps</h1><p>Checking your local session…</p></div></main>;
   if (auth === 'signed_out') return <main className="auth-screen"><form className="auth-card" onSubmit={signIn}><span className="brand-mark"><Activity size={22} /></span><h1>LocalOps</h1><p>Sign in to view this machine.</p><label htmlFor="password">Passphrase</label><input id="password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required />{authError && <p role="alert" className="error">{authError}</p>}<button className="button primary" type="submit">Sign in</button><small>Local dashboard · no external telemetry</small></form></main>;
 
   const stale = system !== null && Date.now() - new Date(system.timestamp).getTime() > 10000;
-  const unavailable = !['Overview', 'System', 'Ports', 'Processes', 'Storage', 'Network', 'Settings'].includes(page);
+  const unavailable = !['Overview', 'System', 'Ports', 'Processes', 'Storage', 'Network', 'Activity', 'Settings'].includes(page);
   return <div className="app-shell">
     <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}><div className="sidebar-top"><div className="brand"><span className="brand-mark"><Activity size={20} /></span>{!collapsed && <span>LocalOps<small>System dashboard</small></span>}</div><button aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} className="icon-button" onClick={() => setCollapsed(!collapsed)}><Menu size={18} /></button></div>
       <nav aria-label="Main navigation">{navigation.map(({ name, icon: Icon }) => <button key={name} title={name} aria-current={page === name ? 'page' : undefined} className={`nav-item ${page === name ? 'selected' : ''}`} onClick={() => setPage(name)}><Icon size={18} />{!collapsed && <span>{name}</span>}</button>)}</nav>
@@ -121,18 +143,25 @@ export default function App() {
     </aside>
     <main className="workspace"><header className="topbar"><div><div className="eyebrow">LOCAL MACHINE / {page.toUpperCase()}</div><h1>{page}</h1></div><div className="top-actions"><span className="host-chip">{system?.hostname ?? 'Loading host'}</span><button className="icon-button" aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button><button className="button secondary" onClick={() => void signOut()}>Sign out</button></div></header>
       <div className="content"><div className="status-row"><span className={`status-dot ${systemError || stale ? 'degraded' : ''}`} />{systemError ? systemError : stale ? 'Data is stale' : system ? `Live data · updated ${new Date(system.timestamp).toLocaleTimeString()}` : 'Loading live data…'}</div>
-        {page === 'Overview' && <><div className="intro"><div><h2>Machine at a glance</h2><p>Live readings from this Linux host.</p></div><span className="pill">Refreshes every 2 seconds</span></div>{system ? <SystemPanel snapshot={system} /> : <div className="panel empty">{systemError || 'Loading system metrics…'}</div>}<div className="overview-grid"><button className="panel link-panel" onClick={() => setPage('Ports')}><Plug size={20} /><strong>Listening ports</strong><span>{sockets.filter((s) => s.state === 'LISTEN').length}</span><small>{portsError || 'Open port inventory →'}</small></button><button className="panel link-panel" onClick={() => setPage('System')}><Cpu size={20} /><strong>System details</strong><span>{system ? formatBytes(system.memory_total_bytes) : '—'}</span><small>Open system metrics →</small></button></div><HistoryChart points={history} /></>}
-        {page === 'System' && (system ? <><SystemPanel snapshot={system} /><HistoryChart points={history} /></> : <div className="panel empty">{systemError || 'Loading system metrics…'}</div>)}
+        {page === 'Overview' && <><div className="intro"><div><h2>Machine at a glance</h2><p>Live readings from this Linux host.</p></div><span className="pill">Refreshes every 2 seconds</span></div>{system ? <SystemPanel snapshot={system} /> : <div className="panel empty">{systemError || 'Loading system metrics…'}</div>}<div className="overview-grid"><button className="panel link-panel" onClick={() => setPage('Ports')}><Plug size={20} /><strong>Listening ports</strong><span>{portsLoaded ? sockets.filter((s) => s.state === 'LISTEN').length : '—'}</span><small>{portsError || 'Open port inventory →'}</small></button><button className="panel link-panel" onClick={() => setPage('System')}><Cpu size={20} /><strong>System details</strong><span>{system ? formatBytes(system.memory_total_bytes) : '—'}</span><small>Open system metrics →</small></button></div><HistoryChart points={history} memoryTotalBytes={system?.memory_total_bytes ?? null} /><OverviewExtras processes={processes} events={events} processesLoaded={processesLoaded} activityLoaded={activityLoaded} processError={processError} activityError={activityError} go={setPage} /></>}
+        {page === 'System' && (system ? <><SystemPanel snapshot={system} /><HistoryChart points={history} memoryTotalBytes={system.memory_total_bytes} /></> : <div className="panel empty">{systemError || 'Loading system metrics…'}</div>)}
         {page === 'Ports' && <>{portsError && <p role="alert" className="error">{portsError}</p>}<PortsPanel sockets={sockets} /></>}
         {page === 'Processes' && <>{processError && <p role="alert" className="error">{processError}</p>}<ProcessPanel processes={processes} /></>}
         {page === 'Storage' && <>{storageError && <p role="alert" className="error">{storageError}</p>}<StoragePanel mounts={mounts} /></>}
         {page === 'Network' && <>{networkError && <p role="alert" className="error">{networkError}</p>}<NetworkPanel interfaces={interfaces} /></>}
+        {page === 'Activity' && <>{activityError && <p role="alert" className="error">{activityError}</p>}<ActivityPanel events={events} /></>}
         {page === 'Settings' && <section className="panel"><h2>Appearance</h2><p>Theme is stored in this browser.</p><button className="button secondary" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>Use {theme === 'dark' ? 'light' : 'dark'} theme</button><hr /><h2>Application</h2><p>LocalOps development build · listening address and collection interval are configured at startup.</p></section>}
         {unavailable && <section className="panel empty-state"><CircleHelp size={30} /><h2>{page} is unavailable</h2><p>This module is still under development. No simulated production data is shown.</p><button className="button secondary" onClick={() => setPage('Overview')}>Back to overview</button></section>}
       </div></main>
   </div>;
 }
 
-function HistoryChart({ points }: { points: HistoryPoint[] }) {
-  return <section className="panel"><div className="panel-heading"><div><h2>Resource history</h2><p>Real samples collected while this dashboard is open.</p></div><span className="count">{points.length} samples</span></div>{points.length < 2 ? <p className="empty">Waiting for another sample…</p> : <div className="chart"><ResponsiveContainer width="100%" height="100%"><LineChart data={points}><CartesianGrid strokeDasharray="3 3" stroke="var(--line)" /><XAxis dataKey="time" stroke="var(--muted)" tickLine={false} /><YAxis domain={[0, 100]} stroke="var(--muted)" tickLine={false} unit="%" /><Tooltip contentStyle={{ background: 'var(--surface)', borderColor: 'var(--line)', borderRadius: 10 }} /><Line type="monotone" dataKey="cpu" name="CPU" stroke="#58a6ff" strokeWidth={2} dot={false} connectNulls={false} /><Line type="monotone" dataKey="memory" name="Memory" stroke="#44d3a7" strokeWidth={2} dot={false} /></LineChart></ResponsiveContainer></div>}</section>;
+function HistoryChart({ points, memoryTotalBytes }: { points: HistoryPoint[]; memoryTotalBytes: number | null }) {
+  const data = points.map((point) => ({ time: new Date(point.at).toLocaleString(), cpu: point.cpu, memory: memoryTotalBytes && memoryTotalBytes > 0 ? 100 * point.memoryBytes / memoryTotalBytes : null }));
+  return <section className="panel"><div className="panel-heading"><div><h2>Resource history</h2><p>Saved local samples and live readings from this host.</p></div><span className="count">{points.length} samples</span></div>{points.length < 2 ? <p className="empty">Waiting for another sample…</p> : <div className="chart"><ResponsiveContainer width="100%" height="100%"><LineChart data={data}><CartesianGrid strokeDasharray="3 3" stroke="var(--line)" /><XAxis dataKey="time" stroke="var(--muted)" tickLine={false} /><YAxis domain={[0, 100]} stroke="var(--muted)" tickLine={false} unit="%" /><Tooltip contentStyle={{ background: 'var(--surface)', borderColor: 'var(--line)', borderRadius: 10 }} /><Line type="monotone" dataKey="cpu" name="CPU" stroke="#58a6ff" strokeWidth={2} dot={false} connectNulls={false} /><Line type="monotone" dataKey="memory" name="Memory" stroke="#44d3a7" strokeWidth={2} dot={false} /></LineChart></ResponsiveContainer></div>}</section>;
+}
+
+function OverviewExtras({ processes, events, processesLoaded, activityLoaded, processError, activityError, go }: { processes: Process[]; events: AuditEvent[]; processesLoaded: boolean; activityLoaded: boolean; processError: string; activityError: string; go: (page: Page) => void }) {
+  const top = [...processes].sort((a, b) => (b.cpu_percent ?? -1) - (a.cpu_percent ?? -1)).slice(0, 5);
+  return <div className="overview-grid"><section className="panel"><div className="panel-heading"><h2>Top processes</h2><button className="button secondary" onClick={() => go('Processes')}>View all</button></div>{top.length ? <ul className="summary-list">{top.map((item) => <li key={item.pid}><span>{item.name}<small className="subtle">PID {item.pid} · {item.owner}</small></span><strong>{item.cpu_percent === null ? 'Unavailable' : `${Math.round(item.cpu_percent)}%`}</strong></li>)}</ul> : <p className="empty">{processError || (processesLoaded ? 'No processes visible.' : 'Loading processes…')}</p>}</section><section className="panel"><div className="panel-heading"><h2>Recent activity</h2><button className="button secondary" onClick={() => go('Activity')}>View all</button></div>{events.length ? <ul className="summary-list">{events.slice(0, 5).map((event, index) => <li key={`${event.at}-${index}`}><span>{event.type}<small className="subtle">{event.module} · {new Date(event.at).toLocaleString()}</small></span><strong>{event.outcome}</strong></li>)}</ul> : <p className="empty">{activityError || (activityLoaded ? 'No activity recorded.' : 'Loading activity…')}</p>}</section></div>;
 }
