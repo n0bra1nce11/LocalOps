@@ -21,6 +21,7 @@ type Config struct {
 	HistoryRetention            time.Duration
 	ConfigPath                  string
 	ProcessTerminationAllowlist []string
+	DockerLifecycleAllowlist    []string
 }
 
 type Preferences struct {
@@ -34,6 +35,7 @@ type SettingsView struct {
 	Saved                             Preferences `json:"saved"`
 	RestartRequired                   bool        `json:"restart_required"`
 	ActiveProcessTerminationAllowlist []string    `json:"active_process_termination_allowlist"`
+	ActiveDockerLifecycleAllowlist    []string    `json:"active_docker_lifecycle_allowlist"`
 }
 
 func View(cfg Config) (SettingsView, error) {
@@ -60,7 +62,8 @@ func View(cfg Config) (SettingsView, error) {
 	saved.CollectionInterval = interval.String()
 	saved.HistoryRetention = retention.String()
 	allowlist := append([]string{}, cfg.ProcessTerminationAllowlist...)
-	return SettingsView{Active: active, Saved: saved, RestartRequired: active != saved, ActiveProcessTerminationAllowlist: allowlist}, nil
+	dockerAllowlist := append([]string{}, cfg.DockerLifecycleAllowlist...)
+	return SettingsView{Active: active, Saved: saved, RestartRequired: active != saved, ActiveProcessTerminationAllowlist: allowlist, ActiveDockerLifecycleAllowlist: dockerAllowlist}, nil
 }
 
 func (c Config) Preferences() Preferences {
@@ -105,6 +108,7 @@ func Parse(args []string) (Config, error) {
 		return Config{}, err
 	}
 	cfg.ProcessTerminationAllowlist = configured.ProcessTerminationAllowlist
+	cfg.DockerLifecycleAllowlist = configured.DockerLifecycleAllowlist
 	visited := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { visited[f.Name] = true })
 	if configured.Listen != "" && !visited["listen"] {
@@ -129,6 +133,16 @@ func Parse(args []string) (Config, error) {
 }
 
 func validate(cfg Config) error {
+	if len(cfg.DockerLifecycleAllowlist) > 64 {
+		return errors.New("too many Docker allowlist entries")
+	}
+	dockerIDs := map[string]bool{}
+	for _, id := range cfg.DockerLifecycleAllowlist {
+		if !validDockerID(id) || dockerIDs[id] {
+			return errors.New("invalid Docker allowlist entry")
+		}
+		dockerIDs[id] = true
+	}
 	if len(cfg.ProcessTerminationAllowlist) > 64 {
 		return errors.New("too many process allowlist entries")
 	}
@@ -161,6 +175,18 @@ func validate(cfg Config) error {
 		return errors.New("state directory must be absolute")
 	}
 	return nil
+}
+
+func validDockerID(id string) bool {
+	if len(id) != 64 {
+		return false
+	}
+	for _, char := range id {
+		if !(char >= '0' && char <= '9') && !(char >= 'a' && char <= 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 func ValidatePreferences(p Preferences) error {
@@ -209,7 +235,7 @@ func Save(path string, p Preferences) error {
 		return err
 	}
 	defer os.Remove(file.Name())
-	if err := toml.NewEncoder(file).Encode(fileConfig{Listen: p.Listen, CollectionInterval: p.CollectionInterval, HistoryRetention: p.HistoryRetention, ProcessTerminationAllowlist: previous.ProcessTerminationAllowlist}); err != nil {
+	if err := toml.NewEncoder(file).Encode(fileConfig{Listen: p.Listen, CollectionInterval: p.CollectionInterval, HistoryRetention: p.HistoryRetention, ProcessTerminationAllowlist: previous.ProcessTerminationAllowlist, DockerLifecycleAllowlist: previous.DockerLifecycleAllowlist}); err != nil {
 		file.Close()
 		return err
 	}
@@ -235,6 +261,7 @@ type fileConfig struct {
 	CollectionInterval          string   `toml:"collection_interval"`
 	HistoryRetention            string   `toml:"history_retention"`
 	ProcessTerminationAllowlist []string `toml:"process_termination_allowlist"`
+	DockerLifecycleAllowlist    []string `toml:"docker_lifecycle_allowlist"`
 }
 
 func readFile(path string) (fileConfig, error) {

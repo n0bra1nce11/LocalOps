@@ -199,3 +199,37 @@ func TestProcessAllowlistLoadsAndSurvivesSettingsSave(t *testing.T) {
 		t.Fatalf("allowlist after save = %+v", cfg.ProcessTerminationAllowlist)
 	}
 }
+
+func TestDockerAllowlistLoadsAndSurvivesSettingsSave(t *testing.T) {
+	const id = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	path := filepath.Join(t.TempDir(), "localops", "config.toml")
+	if err := os.Mkdir(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("docker_lifecycle_allowlist = ['"+id+"']\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Parse([]string{"-config", path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.DockerLifecycleAllowlist) != 1 || cfg.DockerLifecycleAllowlist[0] != id {
+		t.Fatalf("allowlist = %+v", cfg.DockerLifecycleAllowlist)
+	}
+	if err := Save(path, Preferences{Listen: "127.0.0.1:9876", CollectionInterval: "2s", HistoryRetention: "168h"}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = Parse([]string{"-config", path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.DockerLifecycleAllowlist) != 1 || cfg.DockerLifecycleAllowlist[0] != id {
+		t.Fatalf("saved allowlist = %+v", cfg.DockerLifecycleAllowlist)
+	}
+	if err := os.WriteFile(path, []byte("docker_lifecycle_allowlist = ['short']\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Parse([]string{"-config", path}); err == nil {
+		t.Fatal("invalid Docker ID accepted")
+	}
+}

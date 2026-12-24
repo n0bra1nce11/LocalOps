@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -184,6 +185,54 @@ func TestProcessTerminationRouteRequiresAuthCSRFConfirmationAndAudits(t *testing
 	}
 	if len(events) < 2 || events[len(events)-2].Type != "action_request" || events[len(events)-1].Type != "action_outcome" || events[len(events)-1].Outcome != "ok" {
 		t.Fatalf("events = %+v", events)
+	}
+}
+
+func TestDockerActionRouteAllowsOnlyConfirmedNarrowOperations(t *testing.T) {
+	const id = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	path := filepath.Join(t.TempDir(), "credential.json")
+	if err := auth.Create(path, "correct horse battery staple"); err != nil {
+		t.Fatal(err)
+	}
+	cred, err := auth.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	called := 0
+	h := NewWithAuth("127.0.0.1:9876", auth.NewManager(cred), Sources{DockerAction: func(_ context.Context, r management.DockerRequest) error {
+		called++
+		if r.Operation != "stop" || r.ID != id {
+			t.Fatalf("wrong action %+v", r)
+		}
+		return nil
+	}, Audit: func(context.Context, store.Event) error { return nil }})
+	valid := `{"operation":"stop","id":"` + id + `","expected_name":"web","expected_image":"web:latest","expected_created":"2026-12-24T00:00:00Z","confirmation":"STOP ` + id + `"}`
+	if got := request(h, "POST", "/api/v1/docker/action", "http://127.0.0.1:9876", valid, nil, "").Code; got != 401 {
+		t.Fatalf("unauthenticated = %d", got)
+	}
+	login := request(h, "POST", "/api/v1/login", "http://127.0.0.1:9876", `{"password":"correct horse battery staple"}`, nil, "")
+	var session struct {
+		CSRF string `json:"csrf"`
+	}
+	if err := json.Unmarshal(login.Body.Bytes(), &session); err != nil {
+		t.Fatal(err)
+	}
+	cookies := login.Result().Cookies()
+	if got := request(h, "POST", "/api/v1/docker/action", "", valid, cookies, session.CSRF).Code; got != 403 {
+		t.Fatalf("missing origin = %d", got)
+	}
+	if got := request(h, "POST", "/api/v1/docker/action", "http://127.0.0.1:9876", valid, cookies, "bad").Code; got != 403 {
+		t.Fatalf("bad CSRF = %d", got)
+	}
+	bad := strings.Replace(valid, `"stop"`, `"delete"`, 1)
+	if got := request(h, "POST", "/api/v1/docker/action", "http://127.0.0.1:9876", bad, cookies, session.CSRF).Code; got != 400 {
+		t.Fatalf("delete = %d", got)
+	}
+	if called != 0 {
+		t.Fatalf("called %d invalid actions", called)
+	}
+	if got := request(h, "POST", "/api/v1/docker/action", "http://127.0.0.1:9876", valid, cookies, session.CSRF).Code; got != 204 || called != 1 {
+		t.Fatalf("valid = %d called %d", got, called)
 	}
 }
 
