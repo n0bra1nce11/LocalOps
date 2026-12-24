@@ -376,6 +376,40 @@ func TestDockerStorageRequiresSession(t *testing.T) {
 	}
 }
 
+func TestServiceLogsRequireSessionAndValidTarget(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "credential.json")
+	if err := auth.Create(path, "correct horse battery staple"); err != nil {
+		t.Fatal(err)
+	}
+	cred, err := auth.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	called := 0
+	h := NewWithAuth("127.0.0.1:9876", auth.NewManager(cred), Sources{ServiceLogs: func(_ context.Context, scope, name string) (services.ServiceLogs, error) {
+		called++
+		if scope != "user" || name != "demo.service" {
+			t.Fatalf("target=%s:%s", scope, name)
+		}
+		return services.ServiceLogs{Scope: scope, Name: name, Text: "hello\n"}, nil
+	}})
+	endpoint := "/api/v1/services/logs?scope=user&name=demo.service"
+	if got := request(h, "GET", endpoint, "", "", nil, "").Code; got != 401 {
+		t.Fatalf("anonymous=%d", got)
+	}
+	login := request(h, "POST", "/api/v1/login", "http://127.0.0.1:9876", `{"password":"correct horse battery staple"}`, nil, "")
+	cookies := login.Result().Cookies()
+	for _, bad := range []string{"?scope=user&name=-evil.service", "?scope=user&name=../demo.service", "?scope=bad&name=demo.service"} {
+		if got := request(h, "GET", "/api/v1/services/logs"+bad, "", "", cookies, "").Code; got != 400 {
+			t.Fatalf("bad %s=%d", bad, got)
+		}
+	}
+	response := request(h, "GET", endpoint, "", "", cookies, "")
+	if response.Code != 200 || called != 1 || !strings.Contains(response.Body.String(), `"text":"hello\n"`) || response.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("response=%d body=%s called=%d", response.Code, response.Body.String(), called)
+	}
+}
+
 func TestServicesRouteRequiresSessionAndReportsUnavailableScope(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "credential.json")
 	if err := auth.Create(path, "correct horse battery staple"); err != nil {

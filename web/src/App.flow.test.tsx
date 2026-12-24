@@ -5,6 +5,21 @@ import App from './App';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
+it('requests service logs only after the user opens them',async()=>{
+  let calls=0;
+  vi.stubGlobal('fetch',vi.fn(async(input:string)=>{
+    if(input.endsWith('/session'))return new Response(JSON.stringify({csrf:'test-csrf'}),{status:200});
+    if(input.endsWith('/services/logs?scope=user&name=demo.service')){calls++;return new Response(JSON.stringify({scope:'user',name:'demo.service',text:'hello\n',truncated:false}),{status:200});}
+    if(input.endsWith('/services'))return new Response(JSON.stringify({timestamp:'2026-12-24T00:00:00Z',system:{status:'available',services:[],running:0,failed:0},user:{status:'available',services:[{name:'demo.service',description:'Demo',active_state:'active',sub_state:'running',unit_file_state:'enabled'}],running:1,failed:0}}),{status:200});
+    return new Response('',{status:503});
+  }));
+  render(<App/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Services'}));
+  expect(calls).toBe(0);
+  fireEvent.click(await screen.findByRole('button',{name:'View logs for demo.service'}));
+  await waitFor(()=>expect(calls).toBe(1));
+});
+
 it('requests Docker storage totals on demand',async()=>{
   let calls=0;
   vi.stubGlobal('fetch',vi.fn(async(input:string)=>{

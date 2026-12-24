@@ -36,6 +36,7 @@ type NetworkCollector func(context.Context) ([]network.Interface, error)
 type HistoryReader func(context.Context, time.Time, int) ([]store.MetricSample, error)
 type ActivityReader func(context.Context, string, int) ([]store.Event, error)
 type ServiceCollector func(context.Context) services.Snapshot
+type ServiceLogsCollector func(context.Context, string, string) (services.ServiceLogs, error)
 type DockerCollector func(context.Context) docker.Snapshot
 type DockerStatsCollector func(context.Context, string) (docker.Stats, error)
 type DockerLogsCollector func(context.Context, string) (docker.Logs, error)
@@ -56,6 +57,7 @@ type Sources struct {
 	History          HistoryReader
 	Activity         ActivityReader
 	Services         ServiceCollector
+	ServiceLogs      ServiceLogsCollector
 	Docker           DockerCollector
 	DockerStats      DockerStatsCollector
 	DockerLogs       DockerLogsCollector
@@ -90,6 +92,39 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		_, _ = w.Write([]byte("{\"status\":\"ok\"}\n"))
 	})
 	if manager != nil {
+		if sources.ServiceLogs != nil {
+			mux.HandleFunc("/api/v1/services/logs", func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet {
+					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					return
+				}
+				cookie, err := r.Cookie("localops_session")
+				if err != nil {
+					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				if _, ok := manager.Session(cookie.Value); !ok {
+					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				query := r.URL.Query()
+				scope, name := query.Get("scope"), query.Get("name")
+				if len(query) != 2 || len(query["scope"]) != 1 || len(query["name"]) != 1 || !services.ValidJournalTarget(scope, name) {
+					http.Error(w, "invalid service target", http.StatusBadRequest)
+					return
+				}
+				ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+				defer cancel()
+				logs, err := sources.ServiceLogs(ctx, scope, name)
+				if err != nil {
+					http.Error(w, "service logs unavailable", http.StatusServiceUnavailable)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.Header().Set("Cache-Control", "no-store")
+				_ = json.NewEncoder(w).Encode(logs)
+			})
+		}
 		if sources.DockerStorage != nil {
 			mux.HandleFunc("/api/v1/docker/storage", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet {

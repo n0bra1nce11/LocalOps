@@ -17,3 +17,13 @@ it('requires typed confirmation for an allowlisted service',async()=>{
   await waitFor(()=>expect(action).toHaveBeenCalledOnce());
   expect(action).toHaveBeenCalledWith({scope:'user',operation:'stop',name:'demo.service',expected_description:'Demo',expected_fragment_path:'/home/test/demo.service',confirmation:'STOP user:demo.service'});
 });
+
+it('loads a service log tail on demand and can hide it',async()=>{
+  const readLogs=vi.fn(async()=>({scope:'user' as const,name:'demo.service',text:'hello\n',truncated:false}));
+  render(<ServicePanel snapshot={snapshot} onLogs={readLogs}/>);
+  fireEvent.click(screen.getByRole('button',{name:'View logs for demo.service'}));
+  await waitFor(()=>expect(readLogs).toHaveBeenCalledWith('user','demo.service'));
+  expect(await screen.findByText((_,node)=>node?.tagName==='PRE'&&node.textContent==='hello\n')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Hide service logs'}));
+  expect(screen.queryByText((_,node)=>node?.tagName==='PRE'&&node.textContent==='hello\n')).toBeNull();
+});

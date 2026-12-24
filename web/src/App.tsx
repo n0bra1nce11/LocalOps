@@ -6,7 +6,7 @@ import ProcessPanel, { type Process, type ProcessActionRequest } from './Process
 import StoragePanel, { type Mount } from './StoragePanel';
 import NetworkPanel, { type NetworkInterface } from './NetworkPanel';
 import ActivityPanel, { type AuditEvent } from './ActivityPanel';
-import ServicePanel, { type ServiceSnapshot, type ServiceActionRequest } from './ServicePanel';
+import ServicePanel, { type ServiceSnapshot, type ServiceActionRequest, type ServiceLogs } from './ServicePanel';
 import DockerPanel, { type DockerSnapshot, type DockerActionRequest, type DockerStats, type DockerLogs, type DockerStorage } from './DockerPanel';
 import SettingsPanel, { type SettingsValues, type SettingsView } from './SettingsPanel';
 
@@ -184,6 +184,7 @@ export default function App() {
     const updated=await readJSON<ServiceSnapshot>('/api/v1/services');
     setServices(updated);
   };
+  const readServiceLogs = (scope:'system'|'user',name:string):Promise<ServiceLogs> => readJSON<ServiceLogs>(`/api/v1/services/logs?scope=${scope}&name=${encodeURIComponent(name)}`);
 
   if (auth === 'checking') return <main className="auth-screen"><div className="auth-card"><span className="brand-mark"><Activity size={22} /></span><h1>LocalOps</h1><p>Checking your local session…</p></div></main>;
   if (auth === 'signed_out') return <main className="auth-screen"><form className="auth-card" onSubmit={signIn}><span className="brand-mark"><Activity size={22} /></span><h1>LocalOps</h1><p>Sign in to view this machine.</p><label htmlFor="password">Passphrase</label><input id="password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required />{authError && <p role="alert" className="error">{authError}</p>}<button className="button primary" type="submit">Sign in</button><small>Local dashboard · no external telemetry</small></form></main>;
@@ -204,7 +205,7 @@ export default function App() {
         {page === 'Processes' && <>{processError && <p role="alert" className="error">{processError}</p>}<ProcessPanel processes={processes} allowedNames={settings?.active_process_termination_allowlist ?? []} onTerminate={settings?.active_process_termination_allowlist?.length ? terminateProcess : undefined} /></>}
         {page === 'Storage' && <>{storageError && <p role="alert" className="error">{storageError}</p>}<StoragePanel mounts={mounts} /></>}
         {page === 'Network' && <>{networkError && <p role="alert" className="error">{networkError}</p>}<NetworkPanel interfaces={interfaces} /></>}
-        {page === 'Services' && <>{servicesError && <p role="alert" className="error">{servicesError}</p>}{services ? <ServicePanel snapshot={services} allowedTargets={settings?.active_service_lifecycle_allowlist ?? []} onAction={settings?.active_service_lifecycle_allowlist?.length ? performServiceAction : undefined} /> : <section className="panel empty">{servicesError || 'Loading services…'}</section>}</>}
+        {page === 'Services' && <>{servicesError && <p role="alert" className="error">{servicesError}</p>}{services ? <ServicePanel snapshot={services} allowedTargets={settings?.active_service_lifecycle_allowlist ?? []} onAction={settings?.active_service_lifecycle_allowlist?.length ? performServiceAction : undefined} onLogs={readServiceLogs} /> : <section className="panel empty">{servicesError || 'Loading services…'}</section>}</>}
         {page === 'Docker' && <>{dockerError && <p role="alert" className="error">{dockerError}</p>}{docker ? <DockerPanel snapshot={docker} allowedIDs={settings?.active_docker_lifecycle_allowlist ?? []} onAction={settings?.active_docker_lifecycle_allowlist?.length ? performDockerAction : undefined} onStats={readDockerStats} onLogs={readDockerLogs} onStorage={readDockerStorage} /> : <section className="panel empty">{dockerError || 'Loading Docker…'}</section>}</>}
         {page === 'Activity' && <>{activityError && <p role="alert" className="error">{activityError}</p>}<ActivityPanel events={events} /></>}
         {page === 'Settings' && <><section className="panel"><h2>Appearance</h2><p>Theme is stored in this browser.</p><button className="button secondary" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>Use {theme === 'dark' ? 'light' : 'dark'} theme</button></section>{settings ? <SettingsPanel view={settings} onSave={saveSettings} /> : <section className="panel empty">{settingsError || 'Loading settings…'}</section>}</>}
