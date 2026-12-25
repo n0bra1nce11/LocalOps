@@ -794,7 +794,7 @@ func TestAPIErrorsUseStructuredJSON(t *testing.T) {
 	check(authenticated, "POST", "/api/v1/login", "http://127.0.0.1:9876", `{"password":`, 400, "bad_request")
 }
 
-func TestOnDemandModuleFailuresAuditWithoutTargetsOrErrorDetails(t *testing.T) {
+func TestOnDemandReadFailuresAuditWithoutTargetsOrErrorDetails(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "credential.json")
 	if err := auth.Create(path, "correct horse battery staple"); err != nil {
 		t.Fatal(err)
@@ -816,7 +816,7 @@ func TestOnDemandModuleFailuresAuditWithoutTargetsOrErrorDetails(t *testing.T) {
 			return services.ServiceLogs{}, errors.New("secret journal detail")
 		},
 		DockerLogs: func(context.Context, string) (docker.Logs, error) {
-			return docker.Logs{}, errors.New("secret container detail")
+			return docker.Logs{}, errors.New("No such container: secret target")
 		},
 		DockerStats: func(context.Context, string) (docker.Stats, error) {
 			return docker.Stats{}, errors.New("secret stats detail")
@@ -839,22 +839,44 @@ func TestOnDemandModuleFailuresAuditWithoutTargetsOrErrorDetails(t *testing.T) {
 		if got := request(h, "GET", tc.path, "", "", cookies, "").Code; got != 503 {
 			t.Fatalf("%s returned %d", tc.path, got)
 		}
-		if len(events) == 0 || events[len(events)-1].Type != "module_error" || events[len(events)-1].Module != tc.module || events[len(events)-1].Target != "" || events[len(events)-1].Outcome != "unavailable" {
+		if len(events) == 0 || events[len(events)-1].Type != "read_error" || events[len(events)-1].Module != tc.module || events[len(events)-1].Target != "" || events[len(events)-1].Outcome != "failed" {
 			t.Fatalf("%s produced events %+v", tc.path, events)
 		}
 	}
-	if len(events) != 6 {
-		t.Fatalf("wanted six module errors, got %+v", events)
+	for range 20 {
+		if got := request(h, "GET", "/api/v1/docker/logs?id="+id, "", "", cookies, "").Code; got != 503 {
+			t.Fatalf("repeated read returned %d", got)
+		}
+	}
+	if len(events) != 4 {
+		t.Fatalf("wanted one bounded read error per module, got %+v", events)
 	}
 }
 
-func TestCanceledOnDemandRequestDoesNotCreateModuleError(t *testing.T) {
+func TestCanceledOnDemandRequestDoesNotCreateReadError(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	recordReadFailure(ctx, func(context.Context, store.Event) error {
+	reporter := newReadErrorReporter(func(context.Context, store.Event) error {
 		t.Fatal("client cancellation was audited as module failure")
 		return nil
-	}, "docker")
+	}, time.Now)
+	reporter.Record(ctx, "docker")
+}
+
+func TestReadErrorReporterRetriesAfterCooldown(t *testing.T) {
+	now := time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)
+	var events []store.Event
+	reporter := newReadErrorReporter(func(_ context.Context, event store.Event) error { events = append(events, event); return nil }, func() time.Time { return now })
+	reporter.Record(context.Background(), "docker")
+	reporter.Record(context.Background(), "docker")
+	if len(events) != 1 {
+		t.Fatalf("duplicate read errors: %+v", events)
+	}
+	now = now.Add(5 * time.Minute)
+	reporter.Record(context.Background(), "docker")
+	if len(events) != 2 {
+		t.Fatalf("read error did not reappear after cooldown: %+v", events)
+	}
 }
 
 func request(h http.Handler, method, path, origin, body string, cookies []*http.Cookie, csrf string) *httptest.ResponseRecorder {

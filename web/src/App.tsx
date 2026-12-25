@@ -45,8 +45,10 @@ function PortsPanel({ sockets, docker }: { sockets: Socket[]; docker: DockerSnap
   const [binding, setBinding] = useState<'all' | Socket['binding']>('all');
   const [descending, setDescending] = useState(false);
   const visible = useMemo(() => filterSockets(sockets, query, binding).sort((a, b) => descending ? b.port - a.port : a.port - b.port), [sockets, query, binding, descending]);
+  const dockerTime = docker?.timestamp ? Date.parse(docker.timestamp) : NaN;
+  const dockerAge = docker?.status === 'available' && Number.isFinite(dockerTime) ? Math.max(0, Math.floor((Date.now() - dockerTime) / 1000)) : null;
   return <section className="panel">
-    <div className="panel-heading"><div><h2>Local socket inventory</h2><p>Non-loopback binding does not confirm external reachability. Open as HTTP uses localhost; HTTP availability is not checked.</p></div><span className="count">{visible.length} shown</span></div>
+    <div className="panel-heading"><div><h2>Local socket inventory</h2><p>Non-loopback binding does not confirm external reachability. Open as HTTP uses localhost; HTTP availability is not checked. {dockerAge === null ? 'Docker inventory unavailable.' : `Docker snapshot ${dockerAge}s old.${dockerAge > 30 ? ' Mappings may be stale.' : ''}`}</p></div><span className="count">{visible.length} shown</span></div>
     <div className="filters"><label>Search ports or processes<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Port, address, PID, process" /></label>
       <label>Binding<select value={binding} onChange={(event) => setBinding(event.target.value as typeof binding)}><option value="all">All bindings</option><option value="loopback">Loopback</option><option value="non_loopback">Non-loopback</option></select></label>
       <button className="button secondary" onClick={() => setDescending(!descending)}>Port {descending ? '↓' : '↑'}</button></div>

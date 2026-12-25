@@ -59,6 +59,41 @@ func TestConfigOutcomeAuditUsesLiveContextAfterClientCancellation(t *testing.T) 
 	}
 }
 
+func TestWriteSettingsAuditsSavedFileAfterClientCancellation(t *testing.T) {
+	configDir := filepath.Join(t.TempDir(), "config")
+	if err := os.Mkdir(configDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Config{Listen: "127.0.0.1:9876", CollectionInterval: 2 * time.Second, HistoryRetention: 7 * 24 * time.Hour, ConfigPath: filepath.Join(configDir, "config.toml")}
+	prefs := config.Preferences{Listen: "127.0.0.1:8123", CollectionInterval: "3s", HistoryRetention: "48h"}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var events []store.Event
+	writer := eventWriterFunc(func(auditCtx context.Context, event store.Event) error {
+		if err := auditCtx.Err(); err != nil {
+			return err
+		}
+		events = append(events, event)
+		return nil
+	})
+	view, err := writeSettingsWithSave(ctx, cfg, writer, prefs, func(path string, values config.Preferences) error {
+		if err := config.Save(path, values); err != nil {
+			return err
+		}
+		cancel() // A client disconnects after the file is saved.
+		return nil
+	})
+	if err != nil || view.Saved.Listen != prefs.Listen {
+		t.Fatalf("view=%+v err=%v", view, err)
+	}
+	if _, err := os.Stat(cfg.ConfigPath); err != nil {
+		t.Fatalf("saved settings file missing: %v", err)
+	}
+	if len(events) != 2 || events[0].Outcome != "requested" || events[1].Outcome != "saved" {
+		t.Fatalf("saved outcome not recorded: %+v", events)
+	}
+}
+
 type eventWriterFunc func(context.Context, store.Event) error
 
 func (f eventWriterFunc) RecordEvent(ctx context.Context, event store.Event) error {

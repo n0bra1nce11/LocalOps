@@ -267,22 +267,28 @@ func main() {
 }
 
 func writeSettings(ctx context.Context, cfg config.Config, dataStore *store.Store, p config.Preferences) (config.SettingsView, error) {
-	if err := dataStore.RecordEvent(ctx, store.Event{At: time.Now().UTC(), Type: "config_change", Module: "settings", Outcome: "requested"}); err != nil {
+	return writeSettingsWithSave(ctx, cfg, dataStore, p, config.Save)
+}
+
+type configEventWriter interface {
+	RecordEvent(context.Context, store.Event) error
+}
+
+func writeSettingsWithSave(ctx context.Context, cfg config.Config, writer configEventWriter, p config.Preferences, save func(string, config.Preferences) error) (config.SettingsView, error) {
+	if err := writer.RecordEvent(ctx, store.Event{At: time.Now().UTC(), Type: "config_change", Module: "settings", Outcome: "requested"}); err != nil {
 		return config.SettingsView{}, err
 	}
-	if err := config.Save(cfg.ConfigPath, p); err != nil {
-		_ = recordConfigOutcome(dataStore, "failed")
+	if err := save(cfg.ConfigPath, p); err != nil {
+		_ = recordConfigOutcome(writer, "failed")
 		return config.SettingsView{}, err
 	}
-	if err := recordConfigOutcome(dataStore, "saved"); err != nil {
+	if err := recordConfigOutcome(writer, "saved"); err != nil {
 		return config.SettingsView{}, err
 	}
 	return config.View(cfg)
 }
 
-func recordConfigOutcome(writer interface {
-	RecordEvent(context.Context, store.Event) error
-}, outcome string) error {
+func recordConfigOutcome(writer configEventWriter, outcome string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	return writer.RecordEvent(ctx, store.Event{At: time.Now().UTC(), Type: "config_change", Module: "settings", Outcome: outcome})

@@ -207,7 +207,7 @@ func (s *Store) RecordEvent(ctx context.Context, event Event) error {
 	if event.At.IsZero() {
 		return errors.New("event timestamp required")
 	}
-	if !map[string]bool{"startup": true, "shutdown": true, "module_error": true, "module_recovered": true, "action_request": true, "action_outcome": true, "authorization_failure": true, "config_change": true}[event.Type] {
+	if !map[string]bool{"startup": true, "shutdown": true, "module_error": true, "module_recovered": true, "read_error": true, "action_request": true, "action_outcome": true, "authorization_failure": true, "config_change": true}[event.Type] {
 		return errors.New("invalid event type")
 	}
 	if event.Module == "" || len(event.Module) > 64 || event.Outcome == "" || len(event.Outcome) > 64 || len(event.Target) > 256 || strings.ContainsAny(event.Module+event.Outcome+event.Target, "\r\n\x00") {

@@ -13,11 +13,11 @@ Assets: process and container metadata, local service state, metrics, settings, 
 | Privilege escalation through services | allowlist, non-protected units, existing D-Bus authorization, no shell | policy tests with fake buses and a private D-Bus transport fixture with a fake manager |
 | SQL injection or unbounded growth | parameterized statements, migrations, retention | database tests |
 | Sensitive data in logs/API | minimal inventory responses, no environment/token capture, authenticated and bounded on-demand container and service logs, no log text in audit, no-store header | disclosure and log API tests |
-| On-demand integration errors leak target or secret text through activity | record only module and generic unavailable outcome; omit target and source error text; skip canceled clients | on-demand failure audit and cancellation tests |
+| On-demand read errors leak target text or flood activity | record only module and generic `read_error`/`failed` state; coalesce to one event per module per five minutes; omit target and source error text; skip canceled clients | on-demand failure, cancellation, cooldown and concurrency tests |
 | Optional integration hangs/crashes | deadlines, recoverable errors, bounded workers | timeout tests |
 | Long-lived stream outlives authorization or exhausts workers | session recheck per event, four-client limit, context cancellation and shutdown signal | SSE authentication, revocation and browser tests |
 | Client disconnect loses management action outcome | pre-action audit write must succeed; outcome write uses an independent bounded context after the action | cancellation regression test, HTTP race suite |
-| Client disconnect loses saved settings outcome | pre-save audit write must succeed; post-save outcome uses an independent bounded context | canceled-context outcome test, command race suite |
+| Client disconnect loses saved settings outcome | pre-save audit write must succeed; post-save outcome uses an independent bounded context | saved-file and post-save cancellation test, command race suite |
 | Malformed or ambiguous query changes read scope | strict query parsing, key and cardinality checks, bounded values | authenticated API regression tests for unknown, duplicate and malformed parameters |
 
 This is an initial model, not a completed security review. Residual risks include other local users with browser-profile access, privileged Docker group membership, secrets printed into container or service logs, a local service redirecting the browser to the numeric dashboard host, storage failure during an outcome audit write, and Linux permission differences by distribution.
