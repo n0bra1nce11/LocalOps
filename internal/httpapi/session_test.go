@@ -410,6 +410,40 @@ func TestServiceLogsRequireSessionAndValidTarget(t *testing.T) {
 	}
 }
 
+func TestNetworkHistoryRequiresSessionAndBoundedQuery(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "credential.json")
+	if err := auth.Create(path, "correct horse battery staple"); err != nil {
+		t.Fatal(err)
+	}
+	cred, err := auth.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	called := 0
+	h := NewWithAuth("127.0.0.1:9876", auth.NewManager(cred), Sources{NetworkHistory: func(_ context.Context, name string, _ time.Time, limit int) ([]store.NetworkSample, error) {
+		called++
+		if name != "eth0" || limit != 1000 {
+			t.Fatalf("query=%s %d", name, limit)
+		}
+		return []store.NetworkSample{{At: time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC), Name: name}}, nil
+	}})
+	endpoint := "/api/v1/network/history?name=eth0"
+	if got := request(h, "GET", endpoint, "", "", nil, "").Code; got != 401 {
+		t.Fatalf("anonymous=%d", got)
+	}
+	login := request(h, "POST", "/api/v1/login", "http://127.0.0.1:9876", `{"password":"correct horse battery staple"}`, nil, "")
+	cookies := login.Result().Cookies()
+	for _, bad := range []string{"?name=eth0&limit=10001", "?name=eth0&name=lo", "?name=%0A", "?name=eth0&extra=1"} {
+		if got := request(h, "GET", "/api/v1/network/history"+bad, "", "", cookies, "").Code; got != 400 {
+			t.Fatalf("bad %s=%d", bad, got)
+		}
+	}
+	response := request(h, "GET", endpoint, "", "", cookies, "")
+	if response.Code != 200 || called != 1 || !strings.Contains(response.Body.String(), `"name":"eth0"`) {
+		t.Fatalf("response=%d body=%s called=%d", response.Code, response.Body.String(), called)
+	}
+}
+
 func TestServicesRouteRequiresSessionAndReportsUnavailableScope(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "credential.json")
 	if err := auth.Create(path, "correct horse battery staple"); err != nil {

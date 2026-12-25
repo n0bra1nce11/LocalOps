@@ -34,6 +34,7 @@ type ProcessCollector func(context.Context) ([]processes.Process, error)
 type StorageCollector func(context.Context) ([]storage.Mount, error)
 type NetworkCollector func(context.Context) ([]network.Interface, error)
 type HistoryReader func(context.Context, time.Time, int) ([]store.MetricSample, error)
+type NetworkHistoryReader func(context.Context, string, time.Time, int) ([]store.NetworkSample, error)
 type ActivityReader func(context.Context, string, int) ([]store.Event, error)
 type ServiceCollector func(context.Context) services.Snapshot
 type ServiceLogsCollector func(context.Context, string, string) (services.ServiceLogs, error)
@@ -55,6 +56,7 @@ type Sources struct {
 	Storage          StorageCollector
 	Network          NetworkCollector
 	History          HistoryReader
+	NetworkHistory   NetworkHistoryReader
 	Activity         ActivityReader
 	Services         ServiceCollector
 	ServiceLogs      ServiceLogsCollector
@@ -92,6 +94,60 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		_, _ = w.Write([]byte("{\"status\":\"ok\"}\n"))
 	})
 	if manager != nil {
+		if sources.NetworkHistory != nil {
+			mux.HandleFunc("/api/v1/network/history", func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet {
+					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					return
+				}
+				cookie, err := r.Cookie("localops_session")
+				if err != nil {
+					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				if _, ok := manager.Session(cookie.Value); !ok {
+					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				query := r.URL.Query()
+				for key, values := range query {
+					if (key != "name" && key != "since" && key != "limit") || len(values) != 1 {
+						http.Error(w, "invalid query", http.StatusBadRequest)
+						return
+					}
+				}
+				name := query.Get("name")
+				if !store.ValidNetworkName(name) {
+					http.Error(w, "invalid interface", http.StatusBadRequest)
+					return
+				}
+				since := time.Now().Add(-7 * 24 * time.Hour)
+				if value := query.Get("since"); value != "" {
+					since, err = time.Parse(time.RFC3339, value)
+					if err != nil {
+						http.Error(w, "invalid since", http.StatusBadRequest)
+						return
+					}
+				}
+				limit := 1000
+				if value := query.Get("limit"); value != "" {
+					limit, err = strconv.Atoi(value)
+					if err != nil || limit < 1 || limit > 10000 {
+						http.Error(w, "invalid limit", http.StatusBadRequest)
+						return
+					}
+				}
+				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+				defer cancel()
+				items, err := sources.NetworkHistory(ctx, name, since, limit)
+				if err != nil {
+					http.Error(w, "network history unavailable", http.StatusServiceUnavailable)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(items)
+			})
+		}
 		if sources.ServiceLogs != nil {
 			mux.HandleFunc("/api/v1/services/logs", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet {

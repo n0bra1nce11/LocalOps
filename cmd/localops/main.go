@@ -128,7 +128,7 @@ func main() {
 	settingsWrite := func(ctx context.Context, p config.Preferences) (config.SettingsView, error) {
 		return writeSettings(ctx, cfg, dataStore, p)
 	}
-	server := &http.Server{Handler: httpapi.NewWithAuth(cfg.Listen, auth.NewManager(credential), httpapi.Sources{System: systemCollector, Services: serviceCollector.List, ServiceLogs: serviceLogsReader.Read, Docker: dockerCollector.List, DockerStats: dockerStatsCollector.Read, DockerLogs: dockerLogsReader.Read, DockerStorage: dockerDiskUsage.Read, Audit: dataStore.RecordEvent, SettingsRead: settingsRead, SettingsWrite: settingsWrite, TerminateProcess: processTerminator, DockerAction: dockerAction, ServiceAction: serviceAction, Ports: func(ctx context.Context) ([]ports.Socket, error) { return ports.Collect(ctx, "/proc") }, Processes: processCollector.List, Network: networkCollector.List, Storage: func(ctx context.Context) ([]storage.Mount, error) {
+	server := &http.Server{Handler: httpapi.NewWithAuth(cfg.Listen, auth.NewManager(credential), httpapi.Sources{System: systemCollector, Services: serviceCollector.List, ServiceLogs: serviceLogsReader.Read, Docker: dockerCollector.List, DockerStats: dockerStatsCollector.Read, DockerLogs: dockerLogsReader.Read, DockerStorage: dockerDiskUsage.Read, Audit: dataStore.RecordEvent, SettingsRead: settingsRead, SettingsWrite: settingsWrite, TerminateProcess: processTerminator, DockerAction: dockerAction, ServiceAction: serviceAction, Ports: func(ctx context.Context) ([]ports.Socket, error) { return ports.Collect(ctx, "/proc") }, Processes: processCollector.List, Network: networkCollector.List, NetworkHistory: dataStore.NetworkHistory, Storage: func(ctx context.Context) ([]storage.Mount, error) {
 		return storage.Collect(ctx, "/proc/self/mountinfo", storage.RealUsage)
 	}, History: dataStore.History, Activity: dataStore.Events}), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -137,10 +137,13 @@ func main() {
 	go func() {
 		defer close(collected)
 		collectTicker := time.NewTicker(cfg.CollectionInterval)
+		networkTicker := time.NewTicker(time.Minute)
 		pruneTicker := time.NewTicker(time.Hour)
 		defer collectTicker.Stop()
+		defer networkTicker.Stop()
 		defer pruneTicker.Stop()
 		collectionFailed := false
+		networkFailed := false
 		collect := func() {
 			sampleCtx, cancel := context.WithTimeout(ctx, cfg.CollectionInterval)
 			defer cancel()
@@ -154,6 +157,20 @@ func main() {
 				collectionFailed = false
 			}
 		}
+		collectNetwork := func() {
+			sampleCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			err := history.RecordNetwork(sampleCtx, time.Now().UTC().Truncate(time.Minute), networkCollector, dataStore)
+			cancel()
+			if err != nil {
+				if !networkFailed {
+					log.Error("network history collection failed", "error", err)
+					_ = dataStore.RecordEvent(context.Background(), store.Event{At: time.Now().UTC(), Type: "module_error", Module: "network", Outcome: "unavailable"})
+				}
+				networkFailed = true
+			} else {
+				networkFailed = false
+			}
+		}
 		prune := func() {
 			if err := dataStore.Prune(ctx, time.Now().Add(-cfg.HistoryRetention)); err != nil {
 				log.Error("history retention failed", "error", err)
@@ -161,12 +178,15 @@ func main() {
 		}
 		prune()
 		collect()
+		collectNetwork()
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-collectTicker.C:
 				collect()
+			case <-networkTicker.C:
+				collectNetwork()
 			case <-pruneTicker.C:
 				prune()
 			}

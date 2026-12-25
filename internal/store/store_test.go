@@ -139,3 +139,40 @@ func TestHistoryLimitReturnsLatestSamplesInTimeOrder(t *testing.T) {
 		t.Fatalf("latest=%+v", items)
 	}
 }
+
+func TestNetworkHistoryBatchMigrationAndRetention(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "localops", "history.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	old := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	recent := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)
+	down, up := 12.5, 5.5
+	if err := s.AppendNetwork(ctx, []NetworkSample{{At: old, Name: "eth0"}, {At: recent, Name: "eth0", DownloadBytesPerSecond: &down, UploadBytesPerSecond: &up}, {At: recent, Name: "lo"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	items, err := s.NetworkHistory(ctx, "eth0", old, 100)
+	if err != nil || len(items) != 2 || items[0].DownloadBytesPerSecond != nil || items[1].DownloadBytesPerSecond == nil || *items[1].DownloadBytesPerSecond != down {
+		t.Fatalf("history=%+v err=%v", items, err)
+	}
+	if err := s.Prune(ctx, recent); err != nil {
+		t.Fatal(err)
+	}
+	items, err = s.NetworkHistory(ctx, "eth0", old, 100)
+	if err != nil || len(items) != 1 || !items[0].At.Equal(recent) {
+		t.Fatalf("retained=%+v err=%v", items, err)
+	}
+	if _, err := s.NetworkHistory(ctx, "eth0", old, 10001); err == nil {
+		t.Fatal("unbounded limit accepted")
+	}
+}

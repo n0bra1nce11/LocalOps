@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -21,6 +22,13 @@ type MetricSample struct {
 	CPUPercent      *float64  `json:"cpu_percent"`
 	MemoryUsedBytes uint64    `json:"memory_used_bytes"`
 	SwapUsedBytes   uint64    `json:"swap_used_bytes"`
+}
+
+type NetworkSample struct {
+	At                     time.Time `json:"at"`
+	Name                   string    `json:"name"`
+	DownloadBytesPerSecond *float64  `json:"download_bytes_per_second"`
+	UploadBytesPerSecond   *float64  `json:"upload_bytes_per_second"`
 }
 
 type Event struct {
@@ -77,7 +85,9 @@ func Open(path string) (*Store, error) {
 		`CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, at_ms INTEGER NOT NULL, type TEXT NOT NULL, module TEXT NOT NULL, outcome TEXT NOT NULL, target TEXT NOT NULL DEFAULT '')`,
 		`CREATE INDEX IF NOT EXISTS events_at ON events(at_ms)`,
 		`CREATE INDEX IF NOT EXISTS events_module_at ON events(module,at_ms)`,
-		`PRAGMA user_version=1`,
+		`CREATE TABLE IF NOT EXISTS network_samples (at_ms INTEGER NOT NULL, name TEXT NOT NULL, download_bytes_per_second REAL, upload_bytes_per_second REAL, PRIMARY KEY(at_ms,name))`,
+		`CREATE INDEX IF NOT EXISTS network_samples_name_at ON network_samples(name,at_ms)`,
+		`PRAGMA user_version=2`,
 	} {
 		if _, err := db.ExecContext(ctx, statement); err != nil {
 			db.Close()
@@ -88,6 +98,70 @@ func Open(path string) (*Store, error) {
 }
 
 func (s *Store) Close() error { return s.db.Close() }
+
+func ValidNetworkName(name string) bool {
+	return name != "" && len(name) <= 128 && !strings.ContainsAny(name, "\r\n\x00")
+}
+
+func validRate(value *float64) bool {
+	return value == nil || (*value >= 0 && !math.IsNaN(*value) && !math.IsInf(*value, 0))
+}
+
+func (s *Store) AppendNetwork(ctx context.Context, samples []NetworkSample) error {
+	if len(samples) > 128 {
+		return errors.New("too many network samples")
+	}
+	for _, sample := range samples {
+		if sample.At.IsZero() || !ValidNetworkName(sample.Name) || !validRate(sample.DownloadBytesPerSecond) || !validRate(sample.UploadBytesPerSecond) {
+			return errors.New("invalid network sample")
+		}
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, sample := range samples {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO network_samples(at_ms,name,download_bytes_per_second,upload_bytes_per_second) VALUES(?,?,?,?) ON CONFLICT(at_ms,name) DO UPDATE SET download_bytes_per_second=excluded.download_bytes_per_second,upload_bytes_per_second=excluded.upload_bytes_per_second`, sample.At.UnixMilli(), sample.Name, sample.DownloadBytesPerSecond, sample.UploadBytesPerSecond); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func (s *Store) NetworkHistory(ctx context.Context, name string, since time.Time, limit int) ([]NetworkSample, error) {
+	if !ValidNetworkName(name) || limit < 1 || limit > 10000 {
+		return nil, errors.New("invalid network history query")
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT at_ms,download_bytes_per_second,upload_bytes_per_second FROM network_samples WHERE name=? AND at_ms>=? ORDER BY at_ms DESC LIMIT ?`, name, since.UnixMilli(), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := make([]NetworkSample, 0)
+	for rows.Next() {
+		var at int64
+		var down, up sql.NullFloat64
+		if err := rows.Scan(&at, &down, &up); err != nil {
+			return nil, err
+		}
+		item := NetworkSample{At: time.UnixMilli(at).UTC(), Name: name}
+		if down.Valid {
+			item.DownloadBytesPerSecond = &down.Float64
+		}
+		if up.Valid {
+			item.UploadBytesPerSecond = &up.Float64
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for i, j := 0, len(items)-1; i < j; i, j = i+1, j-1 {
+		items[i], items[j] = items[j], items[i]
+	}
+	return items, nil
+}
 
 func (s *Store) AppendMetric(ctx context.Context, sample MetricSample) error {
 	if sample.At.IsZero() {
@@ -171,7 +245,7 @@ func (s *Store) Prune(ctx context.Context, before time.Time) error {
 		return err
 	}
 	defer tx.Rollback()
-	for _, table := range []string{"metrics", "events"} {
+	for _, table := range []string{"metrics", "events", "network_samples"} {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE at_ms<?", before.UnixMilli()); err != nil {
 			return err
 		}

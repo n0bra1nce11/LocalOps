@@ -4,7 +4,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { filterSockets, formatBytes, Metric, SystemPanel, type Socket, type SystemSnapshot } from './components';
 import ProcessPanel, { type Process, type ProcessActionRequest } from './ProcessPanel';
 import StoragePanel, { type Mount } from './StoragePanel';
-import NetworkPanel, { type NetworkInterface } from './NetworkPanel';
+import NetworkPanel, { type NetworkInterface, type NetworkHistorySample } from './NetworkPanel';
 import ActivityPanel, { type AuditEvent } from './ActivityPanel';
 import ServicePanel, { type ServiceSnapshot, type ServiceActionRequest, type ServiceLogs } from './ServicePanel';
 import DockerPanel, { type DockerSnapshot, type DockerActionRequest, type DockerStats, type DockerLogs, type DockerStorage } from './DockerPanel';
@@ -185,6 +185,7 @@ export default function App() {
     setServices(updated);
   };
   const readServiceLogs = (scope:'system'|'user',name:string):Promise<ServiceLogs> => readJSON<ServiceLogs>(`/api/v1/services/logs?scope=${scope}&name=${encodeURIComponent(name)}`);
+  const readNetworkHistory = (name:string):Promise<NetworkHistorySample[]> => readJSON<NetworkHistorySample[]>(`/api/v1/network/history?name=${encodeURIComponent(name)}&limit=1000`);
 
   if (auth === 'checking') return <main className="auth-screen"><div className="auth-card"><span className="brand-mark"><Activity size={22} /></span><h1>LocalOps</h1><p>Checking your local session…</p></div></main>;
   if (auth === 'signed_out') return <main className="auth-screen"><form className="auth-card" onSubmit={signIn}><span className="brand-mark"><Activity size={22} /></span><h1>LocalOps</h1><p>Sign in to view this machine.</p><label htmlFor="password">Passphrase</label><input id="password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required />{authError && <p role="alert" className="error">{authError}</p>}<button className="button primary" type="submit">Sign in</button><small>Local dashboard · no external telemetry</small></form></main>;
@@ -204,7 +205,7 @@ export default function App() {
         {page === 'Ports' && <>{portsError && <p role="alert" className="error">{portsError}</p>}<PortsPanel sockets={sockets} /></>}
         {page === 'Processes' && <>{processError && <p role="alert" className="error">{processError}</p>}<ProcessPanel processes={processes} allowedNames={settings?.active_process_termination_allowlist ?? []} onTerminate={settings?.active_process_termination_allowlist?.length ? terminateProcess : undefined} /></>}
         {page === 'Storage' && <>{storageError && <p role="alert" className="error">{storageError}</p>}<StoragePanel mounts={mounts} /></>}
-        {page === 'Network' && <>{networkError && <p role="alert" className="error">{networkError}</p>}<NetworkPanel interfaces={interfaces} /></>}
+        {page === 'Network' && <>{networkError && <p role="alert" className="error">{networkError}</p>}<NetworkPanel interfaces={interfaces} onHistory={readNetworkHistory} /></>}
         {page === 'Services' && <>{servicesError && <p role="alert" className="error">{servicesError}</p>}{services ? <ServicePanel snapshot={services} allowedTargets={settings?.active_service_lifecycle_allowlist ?? []} onAction={settings?.active_service_lifecycle_allowlist?.length ? performServiceAction : undefined} onLogs={readServiceLogs} /> : <section className="panel empty">{servicesError || 'Loading services…'}</section>}</>}
         {page === 'Docker' && <>{dockerError && <p role="alert" className="error">{dockerError}</p>}{docker ? <DockerPanel snapshot={docker} allowedIDs={settings?.active_docker_lifecycle_allowlist ?? []} onAction={settings?.active_docker_lifecycle_allowlist?.length ? performDockerAction : undefined} onStats={readDockerStats} onLogs={readDockerLogs} onStorage={readDockerStorage} /> : <section className="panel empty">{dockerError || 'Loading Docker…'}</section>}</>}
         {page === 'Activity' && <>{activityError && <p role="alert" className="error">{activityError}</p>}<ActivityPanel events={events} /></>}

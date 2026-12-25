@@ -5,6 +5,22 @@ import App from './App';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
+it('loads saved network bandwidth history on demand',async()=>{
+  let calls=0;
+  vi.stubGlobal('ResizeObserver', class { constructor(private callback: (entries: { contentRect: { width: number; height: number } }[]) => void) {} observe() { this.callback([{ contentRect: { width: 600, height: 300 } }]); } unobserve() {} disconnect() {} });
+  vi.stubGlobal('fetch',vi.fn(async(input:string)=>{
+    if(input.endsWith('/session'))return new Response(JSON.stringify({csrf:'test-csrf'}),{status:200});
+    if(input.endsWith('/network/history?name=eth0&limit=1000')){calls++;return new Response(JSON.stringify([{at:'2026-12-24T00:00:00Z',name:'eth0',download_bytes_per_second:null,upload_bytes_per_second:null},{at:'2026-12-24T00:01:00Z',name:'eth0',download_bytes_per_second:100,upload_bytes_per_second:50}]),{status:200});}
+    if(input.endsWith('/network'))return new Response(JSON.stringify([{name:'eth0',status:'up',addresses:[],counters_available:true,received_bytes:100,transmitted_bytes:50,download_bytes_per_second:100,upload_bytes_per_second:50}]),{status:200});
+    return new Response('',{status:503});
+  }));
+  render(<App/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Network'}));
+  expect(calls).toBe(0);
+  fireEvent.click(await screen.findByRole('button',{name:'Load bandwidth history'}));
+  await waitFor(()=>expect(calls).toBe(1));
+});
+
 it('requests service logs only after the user opens them',async()=>{
   let calls=0;
   vi.stubGlobal('fetch',vi.fn(async(input:string)=>{
