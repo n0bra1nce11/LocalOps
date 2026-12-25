@@ -5,6 +5,24 @@ import App from './App';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
+it('shows only exact Docker host-port mappings in the local socket table', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+    if (input.endsWith('/session')) return new Response(JSON.stringify({ csrf: 'test-csrf' }), { status: 200 });
+    if (input.endsWith('/ports')) return new Response(JSON.stringify([
+      { port: 8080, protocol: 'tcp', state: 'LISTEN', address: '127.0.0.1', family: 'ipv4', binding: 'loopback', pid: null, process_name: null },
+    ]), { status: 200 });
+    if (input.endsWith('/docker')) return new Response(JSON.stringify({ timestamp: '2026-12-25T00:00:00Z', status: 'available', running: 1, containers: [
+      { id: '0123456789abcdef', name: 'web', image: 'web:latest', created_at: '2026-12-24T00:00:00Z', state: 'running', health: null, compose_project: '', ports: [
+        { host_port: 8080, host_ip: '127.0.0.1', container_port: 80, protocol: 'tcp' },
+      ] },
+    ], networks_status: 'available', networks: [], volumes_status: 'available', volumes: [] }), { status: 200 });
+    return new Response('', { status: 503 });
+  }));
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: /^Ports$/ }));
+  expect(await screen.findByText('web → 80/tcp')).toBeTruthy();
+});
+
 it('applies saved landing page and navigation visibility', async () => {
   vi.stubGlobal('fetch', vi.fn(async (input: string) => {
     if (input.endsWith('/session')) return new Response(JSON.stringify({csrf:'test-csrf'}), {status:200});

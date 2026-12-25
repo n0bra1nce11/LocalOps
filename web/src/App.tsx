@@ -9,6 +9,7 @@ import NetworkPanel, { type NetworkInterface, type NetworkHistorySample } from '
 import ActivityPanel, { type AuditEvent } from './ActivityPanel';
 import ServicePanel, { type ServiceSnapshot, type ServiceActionRequest, type ServiceLogs } from './ServicePanel';
 import DockerPanel, { type DockerSnapshot, type DockerActionRequest, type DockerStats, type DockerLogs, type DockerStorage } from './DockerPanel';
+import { dockerMappingsForSocket } from './portMappings';
 import SettingsPanel, { type SettingsValues, type SettingsView } from './SettingsPanel';
 
 type Page = 'Overview' | 'System' | 'Ports' | 'Processes' | 'Docker' | 'Services' | 'Storage' | 'Network' | 'Activity' | 'Settings';
@@ -29,7 +30,12 @@ async function readJSON<T>(path: string, init?: RequestInit): Promise<T> {
   return await response.json() as T;
 }
 
-function PortsPanel({ sockets }: { sockets: Socket[] }) {
+function DockerPortCell({ socket, docker }: { socket: Socket; docker: DockerSnapshot | null }) {
+  const mappings = dockerMappingsForSocket(socket, docker);
+  return <td>{docker?.status === 'available' ? mappings.length ? mappings.map((item) => <div key={item}>{item}</div>) : '—' : 'Unavailable'}</td>;
+}
+
+function PortsPanel({ sockets, docker }: { sockets: Socket[]; docker: DockerSnapshot | null }) {
   const [query, setQuery] = useState('');
   const [binding, setBinding] = useState<'all' | Socket['binding']>('all');
   const [descending, setDescending] = useState(false);
@@ -39,7 +45,7 @@ function PortsPanel({ sockets }: { sockets: Socket[] }) {
     <div className="filters"><label>Search ports or processes<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Port, address, PID, process" /></label>
       <label>Binding<select value={binding} onChange={(event) => setBinding(event.target.value as typeof binding)}><option value="all">All bindings</option><option value="loopback">Loopback</option><option value="non_loopback">Non-loopback</option></select></label>
       <button className="button secondary" onClick={() => setDescending(!descending)}>Port {descending ? '↓' : '↑'}</button></div>
-    {visible.length === 0 ? <p className="empty">No local sockets match these filters.</p> : <div className="table-wrap" tabIndex={0}><table><thead><tr><th>Port</th><th>Protocol</th><th>State</th><th>Address</th><th>Binding</th><th>Process</th></tr></thead><tbody>{visible.map((socket, index) => <tr key={`${socket.protocol}-${socket.address}-${socket.port}-${index}`}><td className="mono strong">{socket.port}</td><td>{socket.protocol.toUpperCase()} · {socket.family}</td><td>{socket.state}</td><td className="mono">{socket.address}</td><td><span className={`badge ${socket.binding === 'loopback' ? 'safe' : 'warn'}`}>{socket.binding === 'loopback' ? 'Loopback' : 'Non-loopback'}</span></td><td>{socket.process_name ?? 'Unavailable'}{socket.pid !== null ? ` · ${socket.pid}` : ''}</td></tr>)}</tbody></table></div>}
+    {visible.length === 0 ? <p className="empty">No local sockets match these filters.</p> : <div className="table-wrap" tabIndex={0}><table><thead><tr><th>Port</th><th>Protocol</th><th>State</th><th>Address</th><th>Binding</th><th>Process</th><th>Docker mapping</th></tr></thead><tbody>{visible.map((socket, index) => <tr key={`${socket.protocol}-${socket.address}-${socket.port}-${index}`}><td className="mono strong">{socket.port}</td><td>{socket.protocol.toUpperCase()} · {socket.family}</td><td>{socket.state}</td><td className="mono">{socket.address}</td><td><span className={`badge ${socket.binding === 'loopback' ? 'safe' : 'warn'}`}>{socket.binding === 'loopback' ? 'Loopback' : 'Non-loopback'}</span></td><td>{socket.process_name ?? 'Unavailable'}{socket.pid !== null ? ` · ${socket.pid}` : ''}</td><DockerPortCell socket={socket} docker={docker} /></tr>)}</tbody></table></div>}
   </section>;
 }
 
@@ -223,7 +229,7 @@ export default function App() {
         {signOutError && <p role="alert" className="error">{signOutError}</p>}
         {page === 'Overview' && <><div className="intro"><div><h2>Machine at a glance</h2><p>Live readings from this Linux host.</p></div><span className="pill">Refreshes every 2 seconds</span></div>{system ? <SystemPanel snapshot={system} /> : <div className="panel empty">{systemError || 'Loading system metrics…'}</div>}<div className="overview-grid"><button className="panel link-panel" onClick={() => setPage('Ports')}><Plug size={20} /><strong>Listening ports</strong><span>{portsLoaded ? sockets.filter((s) => s.state === 'LISTEN').length : '—'}</span><small>{portsError || 'Open port inventory →'}</small></button><button className="panel link-panel" onClick={() => setPage('System')}><Cpu size={20} /><strong>System details</strong><span>{system ? formatBytes(system.memory_total_bytes) : '—'}</span><small>Open system metrics →</small></button></div><OverviewStats docker={docker} services={services} rootUsage={mounts.find((mount) => mount.mount_point === '/')?.usage ?? null} dockerLoading={!docker && !dockerError} servicesLoading={!services && !servicesError} storageLoading={!storageLoaded && !storageError} go={setPage} /><HistoryChart points={history} memoryTotalBytes={system?.memory_total_bytes ?? null} /><OverviewExtras processes={processes} events={events} processesLoaded={processesLoaded} activityLoaded={activityLoaded} processError={processError} activityError={activityError} go={setPage} /></>}
         {page === 'System' && (system ? <><SystemPanel snapshot={system} showCores /><HistoryChart points={history} memoryTotalBytes={system.memory_total_bytes} /></> : <div className="panel empty">{systemError || 'Loading system metrics…'}</div>)}
-        {page === 'Ports' && <>{portsError && <p role="alert" className="error">{portsError}</p>}<PortsPanel sockets={sockets} /></>}
+        {page === 'Ports' && <>{portsError && <p role="alert" className="error">{portsError}</p>}<PortsPanel sockets={sockets} docker={docker} /></>}
         {page === 'Processes' && <>{processError && <p role="alert" className="error">{processError}</p>}<ProcessPanel processes={processes} allowedNames={settings?.active_process_termination_allowlist ?? []} onTerminate={settings?.active_process_termination_allowlist?.length ? terminateProcess : undefined} /></>}
         {page === 'Storage' && <>{storageError && <p role="alert" className="error">{storageError}</p>}<StoragePanel mounts={mounts} onScanHome={readHomeScan} /></>}
         {page === 'Network' && <>{networkError && <p role="alert" className="error">{networkError}</p>}<NetworkPanel interfaces={interfaces} onHistory={readNetworkHistory} /></>}
