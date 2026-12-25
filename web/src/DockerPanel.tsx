@@ -12,9 +12,18 @@ export function filterContainers(containers:Container[],query:string,state:strin
   return containers.filter((item)=>(state==='all'||item.state===state)&&(!term||[item.name,item.image,item.compose_project,item.id].some((value)=>value.toLowerCase().includes(term))));
 }
 
+export type ContainerSort = 'name' | 'state' | 'created';
+export function sortContainers(containers:Container[], sort:ContainerSort):Container[] {
+  return [...containers].sort((a,b) => {
+    if (sort === 'created') return (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || a.name.localeCompare(b.name);
+    return a[sort].localeCompare(b[sort]) || a.name.localeCompare(b.name);
+  });
+}
+
 export default function DockerPanel({snapshot,allowedIDs=[],onAction,onStats,onLogs,onStorage}:{snapshot:DockerSnapshot;allowedIDs?:string[];onAction?:(request:DockerActionRequest)=>Promise<void>;onStats?:(id:string)=>Promise<DockerStats>;onLogs?:(id:string)=>Promise<DockerLogs>;onStorage?:()=>Promise<DockerStorage>}) {
   const [query,setQuery]=useState('');
   const [state,setState]=useState('all');
+  const [sort,setSort]=useState<ContainerSort>('name');
   const [selected,setSelected]=useState<{container:Container;operation:DockerActionRequest['operation']}|null>(null);
   const [confirmation,setConfirmation]=useState('');
   const [busy,setBusy]=useState(false);
@@ -29,7 +38,7 @@ export default function DockerPanel({snapshot,allowedIDs=[],onAction,onStats,onL
   const [storage,setStorage]=useState<DockerStorage|null>(null);
   const [storageError,setStorageError]=useState('');
   const [storageBusy,setStorageBusy]=useState(false);
-  const visible=useMemo(()=>filterContainers(snapshot.containers,query,state),[snapshot.containers,query,state]);
+  const visible=useMemo(()=>sortContainers(filterContainers(snapshot.containers,query,state),sort),[snapshot.containers,query,state,sort]);
   const choose=(container:Container,operation:DockerActionRequest['operation'])=>{setSelected({container,operation});setConfirmation('');setActionError('');};
   const readStats=async(id:string)=>{
     if(!onStats) return;
@@ -63,7 +72,7 @@ export default function DockerPanel({snapshot,allowedIDs=[],onAction,onStats,onL
   };
   if(snapshot.status!=='available') return <section className="panel empty-state"><h2>Docker {snapshot.status==='permission_denied'?'Permission denied':'Unavailable'}</h2><p>Docker access requires existing local socket permissions. LocalOps does not change them.</p></section>;
   return <><section className="panel"><div className="panel-heading"><div><h2>Containers</h2><p>{snapshot.running} running · {snapshot.containers.length} total</p></div><span className="count">{visible.length} shown</span></div>
-    <div className="filters"><label>Search containers<input type="search" value={query} onChange={(event)=>setQuery(event.target.value)} placeholder="Name, image, project, ID" /></label><label>State<select value={state} onChange={(event)=>setState(event.target.value)}><option value="all">All states</option><option value="running">Running</option><option value="exited">Exited</option><option value="created">Created</option></select></label></div>
+    <div className="filters"><label>Search containers<input type="search" value={query} onChange={(event)=>setQuery(event.target.value)} placeholder="Name, image, project, ID" /></label><label>State<select value={state} onChange={(event)=>setState(event.target.value)}><option value="all">All states</option><option value="running">Running</option><option value="exited">Exited</option><option value="created">Created</option></select></label><label>Sort containers<select value={sort} onChange={(event)=>setSort(event.target.value as ContainerSort)}><option value="name">Name</option><option value="state">State</option><option value="created">Newest created</option></select></label></div>
     {actionError && <p role="alert" className="error">{actionError}</p>}{actionMessage && <p role="status">{actionMessage}</p>}
     {visible.length===0?<p className="empty">No containers match these filters.</p>:<div className="table-wrap" tabIndex={0}><table><thead><tr><th>Name / ID</th><th>Image</th><th>State</th><th>Health</th><th>Compose project</th><th>Published ports</th>{onStats && <th>Resources</th>}{onAction && <th>Action</th>}</tr></thead><tbody>{visible.map((item)=><tr key={item.id}><td><strong>{item.name||'Unnamed'}</strong><small className="subtle mono">{item.id.slice(0,12)}</small></td><td>{item.image}</td><td><span className={`badge ${item.state==='running'?'safe':''}`}>{item.state}</span></td><td>{item.health??'Unavailable'}</td><td>{item.compose_project||'—'}</td><td>{item.ports.filter((port)=>port.host_port>0).map((port,index)=><div key={index} className="mono">{port.host_ip||'*'}:{port.host_port} → {port.container_port}/{port.protocol}</div>)}</td>{onStats && <td>{item.state==='running'?<button className="button secondary" aria-label={`View stats for ${item.name}`} disabled={statsBusy} onClick={()=>void readStats(item.id)}>View stats</button>:<span className="subtle">Unavailable</span>}</td>}{onAction && <td>{allowedIDs.includes(item.id) ? item.state==='running' ? <div className="filters"><button className="button secondary" aria-label={`Stop ${item.name}`} onClick={()=>choose(item,'stop')}>Stop</button><button className="button secondary" aria-label={`Restart ${item.name}`} onClick={()=>choose(item,'restart')}>Restart</button></div> : <button className="button secondary" aria-label={`Start ${item.name}`} onClick={()=>choose(item,'start')}>Start</button> : <span className="subtle">Unavailable</span>}</td>}</tr>)}</tbody></table></div>}
     {onLogs && visible.length>0 && <div className="filters">{visible.map((item)=><button key={item.id} className="button secondary" aria-label={`View logs for ${item.name}`} disabled={logsBusy} onClick={()=>void readLogs(item.id)}>Logs: {item.name}</button>)}</div>}
