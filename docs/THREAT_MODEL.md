@@ -15,5 +15,6 @@ Assets: process and container metadata, local service state, metrics, settings, 
 | Optional integration hangs/crashes | deadlines, recoverable errors, bounded workers | timeout tests |
 | Long-lived stream outlives authorization or exhausts workers | session recheck per event, four-client limit, context cancellation and shutdown signal | SSE authentication, revocation and browser tests |
 | Client disconnect loses management action outcome | pre-action audit write must succeed; outcome write uses an independent bounded context after the action | cancellation regression test, HTTP race suite |
+| Malformed or ambiguous query changes read scope | strict query parsing, key and cardinality checks, bounded values | authenticated API regression tests for unknown, duplicate and malformed parameters |
 
 This is an initial model, not a completed security review. Residual risks include other local users with browser-profile access, privileged Docker group membership, secrets printed into container or service logs, storage failure during an outcome audit write, and Linux permission differences by distribution.

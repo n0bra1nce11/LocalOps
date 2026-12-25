@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -153,7 +154,11 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 					http.Error(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
-				query := r.URL.Query()
+				query, err := url.ParseQuery(r.URL.RawQuery)
+				if err != nil {
+					http.Error(w, "invalid query", http.StatusBadRequest)
+					return
+				}
 				for key, values := range query {
 					if (key != "name" && key != "since" && key != "limit") || len(values) != 1 {
 						http.Error(w, "invalid query", http.StatusBadRequest)
@@ -207,7 +212,11 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 					http.Error(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
-				query := r.URL.Query()
+				query, err := url.ParseQuery(r.URL.RawQuery)
+				if err != nil {
+					http.Error(w, "invalid query", http.StatusBadRequest)
+					return
+				}
 				scope, name := query.Get("scope"), query.Get("name")
 				if len(query) != 2 || len(query["scope"]) != 1 || len(query["name"]) != 1 || !services.ValidJournalTarget(scope, name) {
 					http.Error(w, "invalid service target", http.StatusBadRequest)
@@ -270,7 +279,11 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 					http.Error(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
-				query := r.URL.Query()
+				query, err := url.ParseQuery(r.URL.RawQuery)
+				if err != nil {
+					http.Error(w, "invalid query", http.StatusBadRequest)
+					return
+				}
 				id := query.Get("id")
 				if len(query) != 1 || len(query["id"]) != 1 || !management.ValidDockerID(id) {
 					http.Error(w, "invalid Docker ID", http.StatusBadRequest)
@@ -303,7 +316,11 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 					http.Error(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
-				query := r.URL.Query()
+				query, err := url.ParseQuery(r.URL.RawQuery)
+				if err != nil {
+					http.Error(w, "invalid query", http.StatusBadRequest)
+					return
+				}
 				id := query.Get("id")
 				if len(query) != 1 || len(query["id"]) != 1 || !management.ValidDockerID(id) {
 					http.Error(w, "invalid Docker ID", http.StatusBadRequest)
@@ -604,10 +621,16 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 					http.Error(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
-				query := r.URL.Query()
-				if len(query["since"]) > 1 || len(query["limit"]) > 1 {
+				query, err := url.ParseQuery(r.URL.RawQuery)
+				if err != nil {
 					http.Error(w, "invalid query", http.StatusBadRequest)
 					return
+				}
+				for key, values := range query {
+					if (key != "since" && key != "limit") || len(values) != 1 {
+						http.Error(w, "invalid query", http.StatusBadRequest)
+						return
+					}
 				}
 				since := time.Now().Add(-7 * 24 * time.Hour)
 				if value := query.Get("since"); value != "" {
@@ -651,10 +674,16 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 					http.Error(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
-				query := r.URL.Query()
-				if len(query["module"]) > 1 || len(query["limit"]) > 1 {
+				query, err := url.ParseQuery(r.URL.RawQuery)
+				if err != nil {
 					http.Error(w, "invalid query", http.StatusBadRequest)
 					return
+				}
+				for key, values := range query {
+					if (key != "module" && key != "limit") || len(values) != 1 {
+						http.Error(w, "invalid query", http.StatusBadRequest)
+						return
+					}
 				}
 				module := query.Get("module")
 				if len(module) > 64 || strings.ContainsAny(module, "\r\n\x00") {

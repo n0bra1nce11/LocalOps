@@ -1,5 +1,7 @@
 # Handover
 
+Latest query-validation checkpoint (2026-12-25): six authenticated read endpoints now reject malformed query encoding. History and Activity also reject unknown/duplicate keys. Regression tests first failed and then passed; full Go/Vitest 52/52 suite, HTTP race suite and vet passed. Continue information-disclosure and release review; no host changes. This supersedes prior next-task wording.
+
 Latest audit-integrity checkpoint (2026-12-25): A cancellation regression test showed an action outcome could be lost if the HTTP client disconnected after an operation. Process, Docker and service outcome writes now use an independent two-second context. The test first failed and then passed; full Go/Vitest 52/52 suite, HTTP/management race suite and vet passed. Outcome writes can still fail on storage errors and log those failures. Continue authorization and disclosure review. This supersedes prior next-task wording.
 
 Latest process-action checkpoint (2026-12-25): `internal/management/process_disposable_linux_test.go` starts its own child test process, rejects a stale start-tick identity, then confirms real pidfd SIGTERM only against the correct child. It asserts the child parent and UID before signaling and its SIGTERM exit status afterward. Ten repeated runs, management race test, full Go/Vitest 52/52 suite and vet passed. No pre-existing host process was signaled. Next: remaining authorization/information-disclosure review, then other V1 gaps. This supersedes prior next-task wording.

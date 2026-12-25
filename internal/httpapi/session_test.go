@@ -390,6 +390,9 @@ func TestDockerStatsRequiresSessionAndFullID(t *testing.T) {
 	if got := request(h, "GET", "/api/v1/docker/stats?id=short", "", "", cookies, "").Code; got != 400 {
 		t.Fatalf("short=%d", got)
 	}
+	if got := request(h, "GET", endpoint+"&bad=%", "", "", cookies, "").Code; got != 400 {
+		t.Fatalf("malformed query=%d", got)
+	}
 	response := request(h, "GET", endpoint, "", "", cookies, "")
 	if response.Code != 200 || called != 1 || !strings.Contains(response.Body.String(), `"memory_used_bytes":500`) {
 		t.Fatalf("response=%d body=%s called=%d", response.Code, response.Body.String(), called)
@@ -422,6 +425,9 @@ func TestDockerLogsRequiresSessionAndFullID(t *testing.T) {
 	cookies := login.Result().Cookies()
 	if got := request(h, "GET", "/api/v1/docker/logs?id=short", "", "", cookies, "").Code; got != 400 {
 		t.Fatalf("short=%d", got)
+	}
+	if got := request(h, "GET", endpoint+"&bad=%", "", "", cookies, "").Code; got != 400 {
+		t.Fatalf("malformed query=%d", got)
 	}
 	response := request(h, "GET", endpoint, "", "", cookies, "")
 	if response.Code != 200 || called != 1 || !strings.Contains(response.Body.String(), `"text":"hello\n"`) {
@@ -477,7 +483,7 @@ func TestServiceLogsRequireSessionAndValidTarget(t *testing.T) {
 	}
 	login := request(h, "POST", "/api/v1/login", "http://127.0.0.1:9876", `{"password":"correct horse battery staple"}`, nil, "")
 	cookies := login.Result().Cookies()
-	for _, bad := range []string{"?scope=user&name=-evil.service", "?scope=user&name=../demo.service", "?scope=bad&name=demo.service"} {
+	for _, bad := range []string{"?scope=user&name=-evil.service", "?scope=user&name=../demo.service", "?scope=bad&name=demo.service", "?scope=user&name=demo.service&bad=%"} {
 		if got := request(h, "GET", "/api/v1/services/logs"+bad, "", "", cookies, "").Code; got != 400 {
 			t.Fatalf("bad %s=%d", bad, got)
 		}
@@ -511,7 +517,7 @@ func TestNetworkHistoryRequiresSessionAndBoundedQuery(t *testing.T) {
 	}
 	login := request(h, "POST", "/api/v1/login", "http://127.0.0.1:9876", `{"password":"correct horse battery staple"}`, nil, "")
 	cookies := login.Result().Cookies()
-	for _, bad := range []string{"?name=eth0&limit=10001", "?name=eth0&name=lo", "?name=%0A", "?name=eth0&extra=1"} {
+	for _, bad := range []string{"?name=eth0&limit=10001", "?name=eth0&name=lo", "?name=%0A", "?name=eth0&extra=1", "?name=eth0&bad=%"} {
 		if got := request(h, "GET", "/api/v1/network/history"+bad, "", "", cookies, "").Code; got != 400 {
 			t.Fatalf("bad %s=%d", bad, got)
 		}
@@ -727,7 +733,12 @@ func TestHistoryAndActivityRoutesValidateRequests(t *testing.T) {
 	}
 	login := request(h, "POST", "/api/v1/login", "http://127.0.0.1:9876", `{"password":"correct horse battery staple"}`, nil, "")
 	cookies := login.Result().Cookies()
-	for _, path := range []string{"/api/v1/history?since=bad", "/api/v1/history?limit=1000000", "/api/v1/activity?limit=-1"} {
+	for _, path := range []string{
+		"/api/v1/history?since=bad", "/api/v1/history?limit=1000000", "/api/v1/activity?limit=-1",
+		"/api/v1/history?unexpected=1", "/api/v1/activity?unexpected=1",
+		"/api/v1/history?limit=1&limit=2", "/api/v1/activity?module=app&module=system",
+		"/api/v1/history?limit=1&bad=%", "/api/v1/activity?module=app&bad=%",
+	} {
 		if got := request(h, "GET", path, "", "", cookies, "").Code; got != 400 {
 			t.Errorf("%s: %d", path, got)
 		}
