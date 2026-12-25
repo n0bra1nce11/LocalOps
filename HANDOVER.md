@@ -1,5 +1,7 @@
 # Handover
 
+Latest Settings-audit checkpoint (2026-12-25): Post-save configuration audit writes now use an independent two-second context after the TOML file operation. A canceled-context regression test passed, as did full Go/Vitest 59/59 suite, command race test and vet. This follows the management-action outcome fix and closes the analogous Settings disconnect gap. Storage failures remain possible and are reported. Continue release/security review. This supersedes prior next-task wording.
+
 Latest API checkpoint (2026-12-25): All explicit API errors and unknown API routes now return JSON `{error:{code,message}}`. Regression tests cover unknown route, method, session, origin and malformed login errors. Full Go/Vitest 59/59 suite, HTTP race suite and vet passed. Embedded build and Playwright 5/5 passed immediately before this backend increment. Next: activity coverage, disposable Docker/systemd action test environments and release/security review. This supersedes prior next-task wording.
 
 Latest table checkpoint (2026-12-25): Service, Storage, Network and Activity inventories now have sort controls; unavailable numeric readings sort after measured values. Targeted tests passed, full Go/Vitest 59/59 suite and Playwright 5/5 passed, and the embedded production build succeeded. The browser cold authenticated render was 111 ms. Remaining work includes structured API errors, activity coverage, disposable Docker/systemd action tests, manual accessibility review and release QA. This supersedes prior next-task wording.

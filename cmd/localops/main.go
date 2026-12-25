@@ -271,13 +271,21 @@ func writeSettings(ctx context.Context, cfg config.Config, dataStore *store.Stor
 		return config.SettingsView{}, err
 	}
 	if err := config.Save(cfg.ConfigPath, p); err != nil {
-		_ = dataStore.RecordEvent(ctx, store.Event{At: time.Now().UTC(), Type: "config_change", Module: "settings", Outcome: "failed"})
+		_ = recordConfigOutcome(dataStore, "failed")
 		return config.SettingsView{}, err
 	}
-	if err := dataStore.RecordEvent(ctx, store.Event{At: time.Now().UTC(), Type: "config_change", Module: "settings", Outcome: "saved"}); err != nil {
+	if err := recordConfigOutcome(dataStore, "saved"); err != nil {
 		return config.SettingsView{}, err
 	}
 	return config.View(cfg)
+}
+
+func recordConfigOutcome(writer interface {
+	RecordEvent(context.Context, store.Event) error
+}, outcome string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	return writer.RecordEvent(ctx, store.Event{At: time.Now().UTC(), Type: "config_change", Module: "settings", Outcome: outcome})
 }
 
 func runInit(path string, input io.Reader) error {

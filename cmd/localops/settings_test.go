@@ -42,3 +42,25 @@ func TestWriteSettingsPersistsAndAudits(t *testing.T) {
 		t.Fatalf("events = %+v", events)
 	}
 }
+
+func TestConfigOutcomeAuditUsesLiveContextAfterClientCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	called := false
+	writer := eventWriterFunc(func(auditCtx context.Context, event store.Event) error {
+		called = true
+		if ctx.Err() == nil || auditCtx.Err() != nil || event.Outcome != "saved" {
+			t.Fatalf("outcome audit used canceled context or wrong event: %+v, %v", event, auditCtx.Err())
+		}
+		return nil
+	})
+	if err := recordConfigOutcome(writer, "saved"); err != nil || !called {
+		t.Fatalf("outcome audit: called=%v err=%v", called, err)
+	}
+}
+
+type eventWriterFunc func(context.Context, store.Event) error
+
+func (f eventWriterFunc) RecordEvent(ctx context.Context, event store.Event) error {
+	return f(ctx, event)
+}
