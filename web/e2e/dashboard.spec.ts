@@ -1,0 +1,48 @@
+import { test, expect } from '@playwright/test';
+
+test('signs in, reads real local modules, and signs out', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'LocalOps' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Ports' })).toHaveCount(0);
+  await page.getByLabel('Passphrase').fill('localops disposable browser test passphrase');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+  await expect(page.getByText('Live data', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Storage', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Mounted filesystems' })).toBeVisible();
+  await expect(page.locator('tbody tr').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByLabel('Passphrase')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Storage', exact: true })).toHaveCount(0);
+});
+
+test('renders light theme and mobile navigation without page overflow', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByLabel('Passphrase').fill('localops disposable browser test passphrase');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+  await page.getByRole('button', { name: 'Switch to light theme' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.getByRole('button', { name: 'Ports', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Ports' })).toBeVisible();
+  const width = await page.evaluate(() => ({ document: document.documentElement.scrollWidth, viewport: window.innerWidth }));
+  expect(width.document).toBeLessThanOrEqual(width.viewport + 1);
+});
+
+test('measures a cold authenticated dashboard render', async ({ page, browser }) => {
+  await page.goto('/');
+  await page.getByLabel('Passphrase').fill('localops disposable browser test passphrase');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByText('Live data', { exact: false })).toBeVisible();
+  const context = await browser.newContext({ storageState: await page.context().storageState() });
+  try {
+    const fresh = await context.newPage();
+    const start = performance.now();
+    await fresh.goto('/');
+    await expect(fresh.getByText('Live data', { exact: false })).toBeVisible();
+    console.log(`cold authenticated dashboard: ${Math.round(performance.now() - start)} ms`);
+  } finally {
+    await context.close();
+  }
+});

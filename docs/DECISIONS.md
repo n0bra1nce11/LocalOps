@@ -40,7 +40,11 @@ Read thermal zones, battery capacity/status, and DRM card PCI IDs through local 
 
 ## ADR-010 — protected TOML settings with restart semantics
 
-Use `github.com/BurntSushi/toml` v1.6.0 for the optional user configuration file. Unknown keys, unsafe values, symlinks and group/other-readable files are rejected. The Settings API persists a complete owner-only file by atomic rename and audits the change. The current process keeps its established listener and collector timers; saved startup values apply after restart. CLI flags take precedence, so users should remove a corresponding override when adopting a saved value. Dynamic module and dashboard preferences remain future work.
+Use `github.com/BurntSushi/toml` v1.6.0 for the optional user configuration file. Unknown keys, unsafe values, symlinks and group/other-readable files are rejected. The Settings API persists a complete owner-only file by atomic rename and audits the change. The current process keeps its established listener and collector timers; saved startup values apply after restart. CLI flags take precedence, so users should remove a corresponding override when adopting a saved value. Landing page, navigation visibility and optional module disablement now use the same restart semantics.
+
+## ADR-013 — browser test and development dependency refresh
+
+Use Playwright 1.55.1 with the installed system Chromium for local end-to-end tests. A Playwright setup function starts a disposable unprivileged LocalOps instance, then stops it and removes test state. CI installs its own Playwright Chromium on an ephemeral runner. Vite 8.4.6, Vitest 4.1.12, the matching React plugin and PostCSS 8.5.35 replace older development dependencies after `npm audit` identified high and critical advisories. These versions support Node 20.19+; the refreshed lockfile is pinned. The development proxy sets the fixed local Origin header through Vite's proxy headers option. Production requests do not use that proxy.
 
 ## ADR-011 — process termination via explicit allowlist and pidfd
 

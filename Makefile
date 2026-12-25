@@ -1,6 +1,6 @@
 GO ?= go
 
-.PHONY: build test web install-web
+.PHONY: build test e2e web install-web
 
 install-web:
 	cd web && npm ci
@@ -15,3 +15,6 @@ build: web
 test:
 	$(GO) test ./...
 	cd web && npm test
+
+e2e: build
+	cd web && npm run test:e2e

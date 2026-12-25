@@ -11,3 +11,7 @@ Targets: backend idle CPU below 1%, backend idle RSS below 50 MB where practical
 - **Local static transfer:** Warm-cache `curl` requests returned HTTP 200 for HTML (363 bytes, 0.001958 s), JS (580,621 bytes, 0.002000 s) and CSS (13,594 bytes, 0.002398 s). These are HTTP transfer times, not browser rendering or initial dashboard load. The two-second load target remains unmeasured.
 
 Repeat these measurements on a quiet reference machine and under a connected dashboard before release. The current measurements only establish an initial idle baseline.
+
+## Browser load observation, 2026-12-25
+
+On the same Kali workstation, with Node 20.20.2, Go 1.26.12 and system Chromium 156.0.8078.129, Playwright opened a fresh browser context with an existing authenticated session and no shared HTTP cache. It timed from navigation to the embedded dashboard's first visible “Live data” status. Two local runs measured **147 ms and 150 ms**. This includes static asset retrieval, React startup and the first system API response, but excludes passphrase entry and authentication. These are workstation observations, not a repeatable guarantee or CI measurement. The built frontend was 586.62 kB minified JavaScript (158.72 kB gzip). The build still warns about a chunk over 500 kB.

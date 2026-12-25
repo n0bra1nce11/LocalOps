@@ -4,7 +4,7 @@ No Version 1 release exists yet. The current development build supports manual a
 
 ## Build and first run
 
-Install Go 1.26+, Node 20+, and npm. From the repository root:
+Install Go 1.26+, Node 20.19+, and npm. From the repository root:
 
 ```sh
 cd web && npm ci && cd ..
