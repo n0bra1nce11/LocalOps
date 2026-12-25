@@ -28,3 +28,9 @@ On the same Kali workstation, `scripts/benchmark_connected.mjs` launched the emb
 | 4 | 15.00 s | 7.067% | 24.13 MiB |
 
 These are short, uncontrolled workstation observations. The below-1% CPU target applies to the idle backend without clients; connected streams do additional collection. The four-client server limit bounds this cost. Repeat on controlled reference hardware and assess whether a shared snapshot broadcaster would reduce connected CPU use before release.
+
+## Shared SSE comparison, 2026-12-25
+
+After the shared sampler change, the same disposable browser script measured **4.133% CPU / 25.86 MiB peak RSS with one dashboard** and **15.066% / 28.00 MiB** then **14.600% / 23.67 MiB** with four dashboards, each over 15 seconds. To compare under similar workstation load, a detached temporary worktree at pre-change commit `87cebd9` was built with the same Go toolchain and measured **14.733% / 27.20 MiB** with four dashboards. A subsequent shared-stream run measured **14.933% / 25.59 MiB**. The benchmark script now accepts `LOCALOPS_BENCH_BINARY` to select a comparison executable. The temporary worktree and benchmark state were removed. The browser E2E cold authenticated render was 357 ms during this gate.
+
+The test fixture verifies that four SSE subscribers trigger one simultaneous system collection rather than four. The full-dashboard CPU measurements do **not** establish an improvement: each browser independently polls network, ports, processes and other modules, and workstation load varied substantially from the earlier 7.067% observation. Repeat on controlled reference hardware before setting a connected-client performance target.

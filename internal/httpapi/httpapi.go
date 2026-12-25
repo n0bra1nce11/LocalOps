@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/json"
-	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -833,6 +832,7 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		}
 		if sources.System != nil {
 			streamSlots := make(chan struct{}, 4)
+			stream := newSystemStreamHub(sources.System, sources.SystemStreamInterval, sources.StreamShutdown, readErrors)
 			mux.HandleFunc("/api/v1/system/events", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet {
 					writeError(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -863,55 +863,25 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 					writeError(w, "too many streams", http.StatusTooManyRequests)
 					return
 				}
-				interval := sources.SystemStreamInterval
-				if interval <= 0 {
-					interval = 2 * time.Second
-				}
 				w.Header().Set("Content-Type", "text/event-stream")
 				w.Header().Set("Cache-Control", "no-store")
 				w.Header().Set("X-Accel-Buffering", "no")
-				writeSample := func() bool {
-					if _, ok := manager.Session(cookie.Value); !ok {
-						return false
-					}
-					ctx, cancel := context.WithTimeout(r.Context(), interval)
-					defer cancel()
-					snapshot, err := sources.System.Snapshot(ctx)
-					if _, ok := manager.Session(cookie.Value); !ok {
-						return false
-					}
-					if err != nil {
-						readErrors.Record(r.Context(), "system")
-						_, err = io.WriteString(w, "event: unavailable\ndata: {}\n\n")
-					} else {
-						payload, marshalErr := json.Marshal(snapshot)
-						if marshalErr != nil {
-							_, err = io.WriteString(w, "event: unavailable\ndata: {}\n\n")
-						} else {
-							_, err = fmt.Fprintf(w, "event: system\ndata: %s\n\n", payload)
-						}
-					}
-					if err != nil {
-						return false
-					}
-					flusher.Flush()
-					return true
-				}
-				if !writeSample() {
-					return
-				}
-				ticker := time.NewTicker(interval)
-				defer ticker.Stop()
+				updates := stream.subscribe()
+				defer stream.unsubscribe(updates)
 				for {
 					select {
 					case <-r.Context().Done():
 						return
 					case <-sources.StreamShutdown:
 						return
-					case <-ticker.C:
-						if !writeSample() {
+					case frame := <-updates:
+						if _, ok := manager.Session(cookie.Value); !ok || r.Context().Err() != nil {
 							return
 						}
+						if _, err := w.Write(frame); err != nil {
+							return
+						}
+						flusher.Flush()
 					}
 				}
 			})

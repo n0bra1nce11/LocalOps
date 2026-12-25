@@ -53,3 +53,7 @@ Keep process termination disabled by default. A user must add exact development 
 ## ADR-012 — Docker lifecycle allowlist
 
 Keep Docker lifecycle actions disabled by default and allow only full 64-character IDs explicitly placed in `docker_lifecycle_allowlist`. This avoids name reuse as a target selector. A request binds operation, ID, name, image, creation time and typed confirmation. The server re-inspects the target and checks state before calling only the SDK's start, stop or restart method through the local Unix socket. Existing Docker permissions remain authoritative. Deletion, pruning, arbitrary SDK options and raw API forwarding are absent. Tests use fake clients; no live container has been modified.
+
+## ADR-014 — shared system SSE sampling
+
+Four simultaneous streams previously called the system collector four times per interval. Use one worker that starts on the first subscriber, stops on the last, and distributes the newest immutable SSE frame through bounded one-item channels. Authentication remains per HTTP stream, checked before every frame; the existing four-client cap remains. This bounds system collection independently of connected-client count without storing a persistent background snapshot. Full-dashboard CPU did not show a measurable reduction in short same-workstation comparisons because other module requests still scale with browser count; do not claim a performance improvement from the shared stream alone.

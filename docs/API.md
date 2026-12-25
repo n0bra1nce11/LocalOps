@@ -29,7 +29,7 @@ All API routes use `/api/v1`. Errors have the shape `{"error":{"code":"bad_reque
 
 The route details below describe implemented response shapes and remaining limitations.
 
-The system SSE route sends `event: system` with the same JSON snapshot as `GET /api/v1/system`, or `event: unavailable` with an empty object when collection fails. It uses the configured collection interval, allows at most four concurrent clients, rechecks the session before each sample, and closes on request or server shutdown. It accepts no query parameters. The browser falls back to two-second polling when the stream fails. Streams use `Cache-Control: no-store`.
+The system SSE route sends `event: system` with the same JSON snapshot as `GET /api/v1/system`, or `event: unavailable` with an empty object when collection fails. One worker samples at the configured collection interval while any client is connected and distributes the latest frame to at most four concurrent clients; a slow client may skip older frames. Each stream rechecks its session before each frame and closes on request or server shutdown. It accepts no query parameters. The browser falls back to two-second polling when the stream fails. Streams use `Cache-Control: no-store`.
 
 `GET /` and `/assets/*` serve the compiled local dashboard from the Go executable. The static pages contain no sensitive data until authenticated API calls succeed.
 

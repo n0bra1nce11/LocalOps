@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 
 const require = createRequire(new URL('../web/package.json', import.meta.url));
 const { chromium } = require('playwright');
-const binary = resolve(import.meta.dirname, '../bin/localops');
+const binary = process.env.LOCALOPS_BENCH_BINARY ? resolve(process.env.LOCALOPS_BENCH_BINARY) : resolve(import.meta.dirname, '../bin/localops');
 const sampleScript = resolve(import.meta.dirname, 'benchmark_idle.py');
 const address = '127.0.0.1:18887';
 const password = 'localops disposable connected benchmark';
