@@ -65,7 +65,11 @@ func TestRejectsRelativeStateDirectory(t *testing.T) {
 }
 
 func TestTOMLConfigLoadsAndCLIOverrides(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.toml")
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "config.toml")
 	if err := os.WriteFile(path, []byte("listen = '127.0.0.1:9999'\ncollection_interval = '5s'\nhistory_retention = '48h'\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -169,6 +173,48 @@ func TestSettingsViewReportsPendingRestart(t *testing.T) {
 	}
 	if !view.RestartRequired || view.Active.Listen != "127.0.0.1:9876" || view.Saved.Listen != "127.0.0.1:8123" {
 		t.Fatalf("pending view = %+v", view)
+	}
+}
+
+func TestDashboardNavigationPreferencesValidationAndPersistence(t *testing.T) {
+	p := Preferences{Listen: "127.0.0.1:9876", CollectionInterval: "2s", HistoryRetention: "168h", DashboardLanding: "System", HiddenModules: "Docker,Services"}
+	if err := ValidatePreferences(p); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []Preferences{
+		{Listen: p.Listen, CollectionInterval: p.CollectionInterval, HistoryRetention: p.HistoryRetention, DashboardLanding: "Unknown"},
+		{Listen: p.Listen, CollectionInterval: p.CollectionInterval, HistoryRetention: p.HistoryRetention, DashboardLanding: "Docker", HiddenModules: "Docker"},
+		{Listen: p.Listen, CollectionInterval: p.CollectionInterval, HistoryRetention: p.HistoryRetention, HiddenModules: "Docker,Docker"},
+		{Listen: p.Listen, CollectionInterval: p.CollectionInterval, HistoryRetention: p.HistoryRetention, HiddenModules: "Overview"},
+	} {
+		if err := ValidatePreferences(bad); err == nil {
+			t.Fatalf("accepted %+v", bad)
+		}
+	}
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "config.toml")
+	if err := Save(path, p); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Parse([]string{"-config", path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.DashboardLanding != "System" || cfg.HiddenModules != "Docker,Services" {
+		t.Fatalf("parsed %+v", cfg)
+	}
+	reset := p
+	reset.DashboardLanding = "Overview"
+	reset.HiddenModules = ""
+	if err := Save(path, reset); err != nil {
+		t.Fatal(err)
+	}
+	view, err := View(cfg)
+	if err != nil || view.Saved.DashboardLanding != "Overview" || view.Saved.HiddenModules != "" || !view.RestartRequired {
+		t.Fatalf("reset view = %+v %v", view, err)
 	}
 }
 

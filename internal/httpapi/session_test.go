@@ -155,6 +155,10 @@ func TestSettingsRequireAuthOriginCSRFAndValidation(t *testing.T) {
 	if got := request(h, "PUT", "/api/v1/settings", "http://127.0.0.1:9876", unsafe, cookies, session.CSRF).Code; got != 400 {
 		t.Fatalf("unsafe = %d", got)
 	}
+	invalidModules := `{"listen":"127.0.0.1:9876","collection_interval":"2s","history_retention":"168h","dashboard_landing":"Docker","hidden_modules":"Docker"}`
+	if got := request(h, "PUT", "/api/v1/settings", "http://127.0.0.1:9876", invalidModules, cookies, session.CSRF).Code; got != 400 {
+		t.Fatalf("invalid modules = %d", got)
+	}
 	if writes != 0 {
 		t.Fatalf("unsafe requests wrote %d times", writes)
 	}

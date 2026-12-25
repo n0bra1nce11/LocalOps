@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, Box, CircleHelp, Cpu, HardDrive, List, Menu, Moon, Network, Plug, Settings, Shield, Sun, Terminal, X } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { filterSockets, formatBytes, Metric, SystemPanel, type Socket, type SystemSnapshot } from './components';
@@ -50,6 +50,7 @@ export default function App() {
   const [authError, setAuthError] = useState('');
   const [signOutError, setSignOutError] = useState('');
   const [page, setPage] = useState<Page>('Overview');
+  const landingApplied = useRef(false);
   const [collapsed, setCollapsed] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>(() => typeof localStorage === 'undefined' ? 'dark' : localStorage.getItem('localops-theme') === 'light' ? 'light' : 'dark');
   const [system, setSystem] = useState<SystemSnapshot | null>(null);
@@ -122,7 +123,7 @@ export default function App() {
       catch { if (active) setDockerError('Docker information is unavailable.'); }
     };
     const loadSettings = async () => {
-      try { const value = await readJSON<SettingsView>('/api/v1/settings'); if (active) { setSettings(value); setSettingsError(''); } }
+      try { const value = await readJSON<SettingsView>('/api/v1/settings'); if (active) { setSettings(value); setSettingsError(''); if (!landingApplied.current) { landingApplied.current = true; const landing = value.active.dashboard_landing as Page; if (navigation.some((item) => item.name === landing)) setPage((current) => current === 'Overview' ? landing : current); } } }
       catch { if (active) setSettingsError('Settings are unavailable.'); }
     };
     const loadHistory = async () => {
@@ -197,7 +198,7 @@ export default function App() {
   const unavailable = !['Overview', 'System', 'Ports', 'Processes', 'Docker', 'Services', 'Storage', 'Network', 'Activity', 'Settings'].includes(page);
   return <div className="app-shell">
     <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}><div className="sidebar-top"><div className="brand"><span className="brand-mark"><Activity size={20} /></span>{!collapsed && <span>LocalOps<small>System dashboard</small></span>}</div><button aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} className="icon-button" onClick={() => setCollapsed(!collapsed)}><Menu size={18} /></button></div>
-      <nav aria-label="Main navigation">{navigation.map(({ name, icon: Icon }) => <button key={name} title={name} aria-current={page === name ? 'page' : undefined} className={`nav-item ${page === name ? 'selected' : ''}`} onClick={() => setPage(name)}><Icon size={18} />{!collapsed && <span>{name}</span>}</button>)}</nav>
+      <nav aria-label="Main navigation">{navigation.filter(({name}) => !(settings?.active.hidden_modules?.split(',') ?? []).includes(name)).map(({ name, icon: Icon }) => <button key={name} title={name} aria-current={page === name ? 'page' : undefined} className={`nav-item ${page === name ? 'selected' : ''}`} onClick={() => setPage(name)}><Icon size={18} />{!collapsed && <span>{name}</span>}</button>)}</nav>
       <div className="sidebar-bottom"><span className="local-indicator" />{!collapsed && <span>Local connection</span>}</div>
     </aside>
     <main className="workspace"><header className="topbar"><div><div className="eyebrow">LOCAL MACHINE / {page.toUpperCase()}</div><h1>{page}</h1></div><div className="top-actions"><span className="host-chip">{system?.hostname ?? 'Loading host'}</span><button className="icon-button" aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button><button className="button secondary" onClick={() => void signOut()}>Sign out</button></div></header>

@@ -16,3 +16,14 @@ it('saves explicit preferences and shows restart requirement', async () => {
   expect(save.mock.calls[0][0].listen).toBe('127.0.0.1:8123');
   await waitFor(() => expect(screen.getByText('Restart LocalOps to apply saved settings.')).toBeTruthy());
 });
+
+it('saves landing page and hidden navigation modules', async () => {
+  const save = vi.fn(async (values: SettingsValues) => ({...view, saved: values, restart_required: true}));
+  render(<SettingsPanel view={view} onSave={save} />);
+  fireEvent.change(screen.getByLabelText('Start page'), {target:{value:'System'}});
+  fireEvent.click(screen.getByLabelText('Docker'));
+  fireEvent.click(screen.getByRole('button',{name:'Save settings'}));
+  await waitFor(() => expect(save).toHaveBeenCalledOnce());
+  expect(save.mock.calls[0][0].dashboard_landing).toBe('System');
+  expect(save.mock.calls[0][0].hidden_modules).toBe('Docker');
+});
