@@ -5,6 +5,7 @@ Assets: process and container metadata, local service state, metrics, settings, 
 | Threat | Control | Verification |
 | --- | --- | --- |
 | Malicious website calls loopback API | Exact Host/Origin checks, SameSite session, CSRF on writes, no permissive CORS | HTTP security tests |
+| Opening another local service receives a port-shared dashboard cookie | Explicit Open as HTTP links use `localhost`, distinct from the numeric loopback host that owns the dashboard cookie; links use `noopener noreferrer` | local URL eligibility and rendered-link tests |
 | Local user reads app state | 0700 directories, 0600 config/database, password hash only | permission tests |
 | Session theft/replay | HttpOnly cookie, Secure with HTTPS, expiry, CSRF binding, logout | auth tests |
 | Unsafe process termination or PID reuse | default-off allowlist, ownership and protected-target policy, typed confirmation, pidfd with identity recheck, SIGTERM only | policy, adapter and API tests with fake signaling; real pidfd SIGTERM test against a test-owned disposable child |
@@ -18,4 +19,4 @@ Assets: process and container metadata, local service state, metrics, settings, 
 | Client disconnect loses saved settings outcome | pre-save audit write must succeed; post-save outcome uses an independent bounded context | canceled-context outcome test, command race suite |
 | Malformed or ambiguous query changes read scope | strict query parsing, key and cardinality checks, bounded values | authenticated API regression tests for unknown, duplicate and malformed parameters |
 
-This is an initial model, not a completed security review. Residual risks include other local users with browser-profile access, privileged Docker group membership, secrets printed into container or service logs, storage failure during an outcome audit write, and Linux permission differences by distribution.
+This is an initial model, not a completed security review. Residual risks include other local users with browser-profile access, privileged Docker group membership, secrets printed into container or service logs, a local service redirecting the browser to the numeric dashboard host, storage failure during an outcome audit write, and Linux permission differences by distribution.

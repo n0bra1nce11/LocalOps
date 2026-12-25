@@ -9,7 +9,7 @@ import NetworkPanel, { type NetworkInterface, type NetworkHistorySample } from '
 import ActivityPanel, { type AuditEvent } from './ActivityPanel';
 import ServicePanel, { type ServiceSnapshot, type ServiceActionRequest, type ServiceLogs } from './ServicePanel';
 import DockerPanel, { type DockerSnapshot, type DockerActionRequest, type DockerStats, type DockerLogs, type DockerStorage } from './DockerPanel';
-import { dockerMappingsForSocket } from './portMappings';
+import { dockerMappingsForSocket, localHTTPURL } from './portMappings';
 import SettingsPanel, { type SettingsValues, type SettingsView } from './SettingsPanel';
 
 type Page = 'Overview' | 'System' | 'Ports' | 'Processes' | 'Docker' | 'Services' | 'Storage' | 'Network' | 'Activity' | 'Settings';
@@ -35,17 +35,22 @@ function DockerPortCell({ socket, docker }: { socket: Socket; docker: DockerSnap
   return <td>{docker?.status === 'available' ? mappings.length ? mappings.map((item) => <div key={item}>{item}</div>) : '—' : 'Unavailable'}</td>;
 }
 
+function OpenHTTPCell({ socket }: { socket: Socket }) {
+  const url = localHTTPURL(socket);
+  return <td>{url ? <a className="button secondary" href={url} target="_blank" rel="noopener noreferrer" aria-label={`Open port ${socket.port} as HTTP on localhost`}>Open as HTTP</a> : <span className="subtle">Unavailable</span>}</td>;
+}
+
 function PortsPanel({ sockets, docker }: { sockets: Socket[]; docker: DockerSnapshot | null }) {
   const [query, setQuery] = useState('');
   const [binding, setBinding] = useState<'all' | Socket['binding']>('all');
   const [descending, setDescending] = useState(false);
   const visible = useMemo(() => filterSockets(sockets, query, binding).sort((a, b) => descending ? b.port - a.port : a.port - b.port), [sockets, query, binding, descending]);
   return <section className="panel">
-    <div className="panel-heading"><div><h2>Local socket inventory</h2><p>Non-loopback binding does not confirm external reachability.</p></div><span className="count">{visible.length} shown</span></div>
+    <div className="panel-heading"><div><h2>Local socket inventory</h2><p>Non-loopback binding does not confirm external reachability. Open as HTTP uses localhost; HTTP availability is not checked.</p></div><span className="count">{visible.length} shown</span></div>
     <div className="filters"><label>Search ports or processes<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Port, address, PID, process" /></label>
       <label>Binding<select value={binding} onChange={(event) => setBinding(event.target.value as typeof binding)}><option value="all">All bindings</option><option value="loopback">Loopback</option><option value="non_loopback">Non-loopback</option></select></label>
       <button className="button secondary" onClick={() => setDescending(!descending)}>Port {descending ? '↓' : '↑'}</button></div>
-    {visible.length === 0 ? <p className="empty">No local sockets match these filters.</p> : <div className="table-wrap" tabIndex={0}><table><thead><tr><th>Port</th><th>Protocol</th><th>State</th><th>Address</th><th>Binding</th><th>Process</th><th>Docker mapping</th></tr></thead><tbody>{visible.map((socket, index) => <tr key={`${socket.protocol}-${socket.address}-${socket.port}-${index}`}><td className="mono strong">{socket.port}</td><td>{socket.protocol.toUpperCase()} · {socket.family}</td><td>{socket.state}</td><td className="mono">{socket.address}</td><td><span className={`badge ${socket.binding === 'loopback' ? 'safe' : 'warn'}`}>{socket.binding === 'loopback' ? 'Loopback' : 'Non-loopback'}</span></td><td>{socket.process_name ?? 'Unavailable'}{socket.pid !== null ? ` · ${socket.pid}` : ''}</td><DockerPortCell socket={socket} docker={docker} /></tr>)}</tbody></table></div>}
+    {visible.length === 0 ? <p className="empty">No local sockets match these filters.</p> : <div className="table-wrap" tabIndex={0}><table><thead><tr><th>Port</th><th>Protocol</th><th>State</th><th>Address</th><th>Binding</th><th>Process</th><th>Docker mapping</th><th>Open</th></tr></thead><tbody>{visible.map((socket, index) => <tr key={`${socket.protocol}-${socket.address}-${socket.port}-${index}`}><td className="mono strong">{socket.port}</td><td>{socket.protocol.toUpperCase()} · {socket.family}</td><td>{socket.state}</td><td className="mono">{socket.address}</td><td><span className={`badge ${socket.binding === 'loopback' ? 'safe' : 'warn'}`}>{socket.binding === 'loopback' ? 'Loopback' : 'Non-loopback'}</span></td><td>{socket.process_name ?? 'Unavailable'}{socket.pid !== null ? ` · ${socket.pid}` : ''}</td><DockerPortCell socket={socket} docker={docker} /><OpenHTTPCell socket={socket} /></tr>)}</tbody></table></div>}
   </section>;
 }
 

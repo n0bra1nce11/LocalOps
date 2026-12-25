@@ -21,6 +21,9 @@ it('shows only exact Docker host-port mappings in the local socket table', async
   render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: /^Ports$/ }));
   expect(await screen.findByText('web → 80/tcp')).toBeTruthy();
+  const open = screen.getByRole('link', { name: 'Open port 8080 as HTTP on localhost' });
+  expect(open.getAttribute('href')).toBe('http://localhost:8080/');
+  expect(open.getAttribute('rel')).toBe('noopener noreferrer');
 });
 
 it('applies saved landing page and navigation visibility', async () => {
