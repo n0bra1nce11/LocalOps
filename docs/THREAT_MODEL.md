@@ -7,12 +7,13 @@ Assets: process and container metadata, local service state, metrics, settings, 
 | Malicious website calls loopback API | Exact Host/Origin checks, SameSite session, CSRF on writes, no permissive CORS | HTTP security tests |
 | Local user reads app state | 0700 directories, 0600 config/database, password hash only | permission tests |
 | Session theft/replay | HttpOnly cookie, Secure with HTTPS, expiry, CSRF binding, logout | auth tests |
-| Unsafe process termination or PID reuse | default-off allowlist, ownership and protected-target policy, typed confirmation, pidfd with identity recheck, SIGTERM only | policy, adapter and API tests with fake signaling |
+| Unsafe process termination or PID reuse | default-off allowlist, ownership and protected-target policy, typed confirmation, pidfd with identity recheck, SIGTERM only | policy, adapter and API tests with fake signaling; real pidfd SIGTERM test against a test-owned disposable child |
 | Docker socket grants broad authority | existing permissions only, default-off full-ID allowlist, inspect identity/state, exact operations, typed confirmation, no raw API | policy, adapter, API and UI tests with fake clients |
 | Privilege escalation through services | allowlist, non-protected units, existing D-Bus authorization, no shell | policy tests |
 | SQL injection or unbounded growth | parameterized statements, migrations, retention | database tests |
 | Sensitive data in logs/API | minimal inventory responses, no environment/token capture, authenticated and bounded on-demand container and service logs, no log text in audit, no-store header | disclosure and log API tests |
 | Optional integration hangs/crashes | deadlines, recoverable errors, bounded workers | timeout tests |
 | Long-lived stream outlives authorization or exhausts workers | session recheck per event, four-client limit, context cancellation and shutdown signal | SSE authentication, revocation and browser tests |
+| Client disconnect loses management action outcome | pre-action audit write must succeed; outcome write uses an independent bounded context after the action | cancellation regression test, HTTP race suite |
 
-This is an initial model, not a completed security review. Residual risks include other local users with browser-profile access, privileged Docker group membership, secrets printed into container or service logs, and Linux permission differences by distribution.
+This is an initial model, not a completed security review. Residual risks include other local users with browser-profile access, privileged Docker group membership, secrets printed into container or service logs, storage failure during an outcome audit write, and Linux permission differences by distribution.

@@ -223,6 +223,49 @@ func TestProcessTerminationRouteRequiresAuthCSRFConfirmationAndAudits(t *testing
 	}
 }
 
+func TestProcessOutcomeAuditSurvivesClientCancellationAfterAction(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "credential.json")
+	if err := auth.Create(path, "correct horse battery staple"); err != nil {
+		t.Fatal(err)
+	}
+	cred, err := auth.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var outcomes []store.Event
+	h := NewWithAuth("127.0.0.1:9876", auth.NewManager(cred), Sources{
+		TerminateProcess: func(context.Context, management.ProcessRequest) error { cancel(); return nil },
+		Audit: func(ctx context.Context, event store.Event) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if event.Type == "action_outcome" {
+				outcomes = append(outcomes, event)
+			}
+			return nil
+		},
+	})
+	login := request(h, "POST", "/api/v1/login", "http://127.0.0.1:9876", `{"password":"correct horse battery staple"}`, nil, "")
+	var session struct {
+		CSRF string `json:"csrf"`
+	}
+	if err := json.Unmarshal(login.Body.Bytes(), &session); err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:9876/api/v1/processes/terminate", strings.NewReader(`{"pid":4500,"expected_name":"vite","expected_start_ticks":123,"confirmation":"TERMINATE 4500"}`)).WithContext(ctx)
+	r.Header.Set("Origin", "http://127.0.0.1:9876")
+	r.Header.Set("X-CSRF-Token", session.CSRF)
+	for _, cookie := range login.Result().Cookies() {
+		r.AddCookie(cookie)
+	}
+	h.ServeHTTP(httptest.NewRecorder(), r)
+	if len(outcomes) != 1 || outcomes[0].Outcome != "ok" {
+		t.Fatalf("successful action lost outcome audit after cancellation: %+v", outcomes)
+	}
+}
+
 func TestDockerActionRouteAllowsOnlyConfirmedNarrowOperations(t *testing.T) {
 	const id = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	path := filepath.Join(t.TempDir(), "credential.json")

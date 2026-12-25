@@ -364,13 +364,13 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 					return
 				}
 				if err := sources.ServiceAction(ctx, request); err != nil {
-					if auditErr := sources.Audit(ctx, store.Event{At: time.Now().UTC(), Type: "action_outcome", Module: "services", Outcome: "denied", Target: target}); auditErr != nil {
+					if auditErr := auditActionOutcome(sources.Audit, store.Event{At: time.Now().UTC(), Type: "action_outcome", Module: "services", Outcome: "denied", Target: target}); auditErr != nil {
 						slog.Error("service action audit failed", "error", auditErr)
 					}
 					http.Error(w, "service action denied", http.StatusForbidden)
 					return
 				}
-				if err := sources.Audit(ctx, store.Event{At: time.Now().UTC(), Type: "action_outcome", Module: "services", Outcome: "ok", Target: target}); err != nil {
+				if err := auditActionOutcome(sources.Audit, store.Event{At: time.Now().UTC(), Type: "action_outcome", Module: "services", Outcome: "ok", Target: target}); err != nil {
 					slog.Error("service action audit failed", "error", err)
 				}
 				w.WriteHeader(http.StatusNoContent)
@@ -419,13 +419,13 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 					return
 				}
 				if err := sources.DockerAction(ctx, request); err != nil {
-					if auditErr := sources.Audit(ctx, store.Event{At: time.Now().UTC(), Type: "action_outcome", Module: "docker", Outcome: "denied", Target: request.ID}); auditErr != nil {
+					if auditErr := auditActionOutcome(sources.Audit, store.Event{At: time.Now().UTC(), Type: "action_outcome", Module: "docker", Outcome: "denied", Target: request.ID}); auditErr != nil {
 						slog.Error("Docker action audit failed", "error", auditErr)
 					}
 					http.Error(w, "Docker action denied", http.StatusForbidden)
 					return
 				}
-				if err := sources.Audit(ctx, store.Event{At: time.Now().UTC(), Type: "action_outcome", Module: "docker", Outcome: "ok", Target: request.ID}); err != nil {
+				if err := auditActionOutcome(sources.Audit, store.Event{At: time.Now().UTC(), Type: "action_outcome", Module: "docker", Outcome: "ok", Target: request.ID}); err != nil {
 					slog.Error("Docker action audit failed", "error", err)
 				}
 				w.WriteHeader(http.StatusNoContent)
@@ -479,13 +479,13 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 					return
 				}
 				if err := sources.TerminateProcess(ctx, request); err != nil {
-					if auditErr := sources.Audit(ctx, store.Event{At: time.Now().UTC(), Type: "action_outcome", Module: "processes", Outcome: "denied", Target: target}); auditErr != nil {
+					if auditErr := auditActionOutcome(sources.Audit, store.Event{At: time.Now().UTC(), Type: "action_outcome", Module: "processes", Outcome: "denied", Target: target}); auditErr != nil {
 						slog.Error("process action audit failed", "error", auditErr)
 					}
 					http.Error(w, "process termination denied", http.StatusForbidden)
 					return
 				}
-				if err := sources.Audit(ctx, store.Event{At: time.Now().UTC(), Type: "action_outcome", Module: "processes", Outcome: "ok", Target: target}); err != nil {
+				if err := auditActionOutcome(sources.Audit, store.Event{At: time.Now().UTC(), Type: "action_outcome", Module: "processes", Outcome: "ok", Target: target}); err != nil {
 					slog.Error("process action audit failed", "error", err)
 				}
 				w.WriteHeader(http.StatusNoContent)
@@ -1000,6 +1000,14 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 type statusWriter struct {
 	http.ResponseWriter
 	code int
+}
+
+// Once a management operation has run, a disconnected client must not prevent
+// its outcome from being recorded. The writer still has a strict time limit.
+func auditActionOutcome(write AuditWriter, event store.Event) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	return write(ctx, event)
 }
 
 func (w *statusWriter) WriteHeader(code int) {
