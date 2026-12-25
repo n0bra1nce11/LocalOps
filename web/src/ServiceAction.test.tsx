@@ -18,6 +18,22 @@ it('requires typed confirmation for an allowlisted service',async()=>{
   expect(action).toHaveBeenCalledWith({scope:'user',operation:'stop',name:'demo.service',expected_description:'Demo',expected_fragment_path:'/home/test/demo.service',confirmation:'STOP user:demo.service'});
 });
 
+it('keeps service confirmation focus inside and supports Escape',()=>{
+  const action=vi.fn(async()=>{});
+  render(<ServicePanel snapshot={snapshot} allowedTargets={['user:demo.service']} onAction={action}/>);
+  const trigger=screen.getByRole('button',{name:'Stop demo.service'});
+  trigger.focus();
+  fireEvent.click(trigger);
+  const input=screen.getByLabelText('Type STOP user:demo.service to confirm');
+  expect(document.activeElement).toBe(input);
+  trigger.focus();
+  expect(document.activeElement).toBe(input);
+  fireEvent.keyDown(input,{key:'Escape'});
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(document.activeElement).toBe(trigger);
+  expect(action).not.toHaveBeenCalled();
+});
+
 it('loads a service log tail on demand and can hide it',async()=>{
   const readLogs=vi.fn(async()=>({scope:'user' as const,name:'demo.service',text:'hello\n',truncated:false}));
   render(<ServicePanel snapshot={snapshot} onLogs={readLogs}/>);

@@ -19,6 +19,22 @@ it('requires typed confirmation for an allowlisted container',async()=>{
   expect(action).toHaveBeenCalledWith({operation:'stop',id,expected_name:'web',expected_image:'web:latest',expected_created:'2026-12-24T00:00:00Z',confirmation:`STOP ${id}`});
 });
 
+it('keeps Docker confirmation focus inside and supports Escape',()=>{
+  const action=vi.fn(async()=>{});
+  render(<DockerPanel snapshot={snapshot} allowedIDs={[id]} onAction={action}/>);
+  const trigger=screen.getByRole('button',{name:'Stop web'});
+  trigger.focus();
+  fireEvent.click(trigger);
+  const input=screen.getByLabelText(`Type STOP ${id} to confirm`);
+  expect(document.activeElement).toBe(input);
+  trigger.focus();
+  expect(document.activeElement).toBe(input);
+  fireEvent.keyDown(input,{key:'Escape'});
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(document.activeElement).toBe(trigger);
+  expect(action).not.toHaveBeenCalled();
+});
+
 it('loads actual container resource stats on demand',async()=>{
   const readStats=vi.fn(async()=>({id,cpu_percent:12.5,memory_used_bytes:52428800,memory_limit_bytes:104857600,memory_percent:50}));
   render(<DockerPanel snapshot={snapshot} onStats={readStats}/>);
