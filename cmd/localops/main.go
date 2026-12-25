@@ -128,9 +128,16 @@ func main() {
 	settingsWrite := func(ctx context.Context, p config.Preferences) (config.SettingsView, error) {
 		return writeSettings(ctx, cfg, dataStore, p)
 	}
+	homeDir, homeErr := os.UserHomeDir()
+	homeScan := func(ctx context.Context) (storage.ScanResult, error) {
+		if homeErr != nil {
+			return storage.ScanResult{}, homeErr
+		}
+		return storage.ScanHome(ctx, homeDir, storage.ScanLimits{MaxEntries: 10000, MaxDepth: 4})
+	}
 	server := &http.Server{Handler: httpapi.NewWithAuth(cfg.Listen, auth.NewManager(credential), httpapi.Sources{System: systemCollector, Services: serviceCollector.List, ServiceLogs: serviceLogsReader.Read, Docker: dockerCollector.List, DockerStats: dockerStatsCollector.Read, DockerLogs: dockerLogsReader.Read, DockerStorage: dockerDiskUsage.Read, Audit: dataStore.RecordEvent, SettingsRead: settingsRead, SettingsWrite: settingsWrite, TerminateProcess: processTerminator, DockerAction: dockerAction, ServiceAction: serviceAction, Ports: func(ctx context.Context) ([]ports.Socket, error) { return ports.Collect(ctx, "/proc") }, Processes: processCollector.List, Network: networkCollector.List, NetworkHistory: dataStore.NetworkHistory, Storage: func(ctx context.Context) ([]storage.Mount, error) {
 		return storage.CollectWithIO(ctx, "/proc/self/mountinfo", "/proc/diskstats", storage.RealUsage)
-	}, History: dataStore.History, Activity: dataStore.Events}), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
+	}, HomeScan: homeScan, History: dataStore.History, Activity: dataStore.Events}), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	collected := make(chan struct{})

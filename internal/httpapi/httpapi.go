@@ -32,6 +32,7 @@ type SystemCollector interface {
 type PortCollector func(context.Context) ([]ports.Socket, error)
 type ProcessCollector func(context.Context) ([]processes.Process, error)
 type StorageCollector func(context.Context) ([]storage.Mount, error)
+type HomeScanCollector func(context.Context) (storage.ScanResult, error)
 type NetworkCollector func(context.Context) ([]network.Interface, error)
 type HistoryReader func(context.Context, time.Time, int) ([]store.MetricSample, error)
 type NetworkHistoryReader func(context.Context, string, time.Time, int) ([]store.NetworkSample, error)
@@ -54,6 +55,7 @@ type Sources struct {
 	Ports            PortCollector
 	Processes        ProcessCollector
 	Storage          StorageCollector
+	HomeScan         HomeScanCollector
 	Network          NetworkCollector
 	History          HistoryReader
 	NetworkHistory   NetworkHistoryReader
@@ -94,6 +96,45 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		_, _ = w.Write([]byte("{\"status\":\"ok\"}\n"))
 	})
 	if manager != nil {
+		if sources.HomeScan != nil {
+			busy := make(chan struct{}, 1)
+			mux.HandleFunc("/api/v1/storage/home-scan", func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet {
+					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					return
+				}
+				cookie, err := r.Cookie("localops_session")
+				if err != nil {
+					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				if _, ok := manager.Session(cookie.Value); !ok {
+					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				if r.URL.RawQuery != "" {
+					http.Error(w, "query not allowed", http.StatusBadRequest)
+					return
+				}
+				select {
+				case busy <- struct{}{}:
+					defer func() { <-busy }()
+				default:
+					http.Error(w, "scan already running", http.StatusTooManyRequests)
+					return
+				}
+				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+				defer cancel()
+				result, err := sources.HomeScan(ctx)
+				if err != nil {
+					http.Error(w, "home scan unavailable", http.StatusServiceUnavailable)
+					return
+				}
+				w.Header().Set("Cache-Control", "no-store")
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(result)
+			})
+		}
 		if sources.NetworkHistory != nil {
 			mux.HandleFunc("/api/v1/network/history", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet {

@@ -48,6 +48,37 @@ func TestDockerRouteRequiresSessionAndReturnsUnavailable(t *testing.T) {
 	}
 }
 
+func TestHomeScanRequiresSessionAndRejectsParameters(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "credential.json")
+	if err := auth.Create(path, "correct horse battery staple"); err != nil {
+		t.Fatal(err)
+	}
+	cred, err := auth.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	h := NewWithAuth("127.0.0.1:9876", auth.NewManager(cred), Sources{HomeScan: func(context.Context) (storage.ScanResult, error) {
+		calls++
+		return storage.ScanResult{Items: []storage.ScanItem{{Name: "project", Bytes: 5, Files: 1}}, Entries: 1, Complete: true}, nil
+	}})
+	if got := request(h, "GET", "/api/v1/storage/home-scan", "", "", nil, "").Code; got != 401 {
+		t.Fatalf("unauthorized = %d", got)
+	}
+	login := request(h, "POST", "/api/v1/login", "http://127.0.0.1:9876", `{"password":"correct horse battery staple"}`, nil, "")
+	cookies := login.Result().Cookies()
+	if got := request(h, "GET", "/api/v1/storage/home-scan?path=/etc", "", "", cookies, "").Code; got != 400 {
+		t.Fatalf("query = %d", got)
+	}
+	if got := request(h, "POST", "/api/v1/storage/home-scan", "http://127.0.0.1:9876", "", cookies, "").Code; got != 405 {
+		t.Fatalf("method = %d", got)
+	}
+	w := request(h, "GET", "/api/v1/storage/home-scan", "", "", cookies, "")
+	if w.Code != 200 || !bytes.Contains(w.Body.Bytes(), []byte(`"name":"project"`)) || calls != 1 || w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("scan = %d %s calls=%d", w.Code, w.Body.String(), calls)
+	}
+}
+
 func TestAuthenticationFailuresAreAuditedWithoutSecrets(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "credential.json")
 	if err := auth.Create(path, "correct horse battery staple"); err != nil {
