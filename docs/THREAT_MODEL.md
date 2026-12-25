@@ -10,7 +10,7 @@ Assets: process and container metadata, local service state, metrics, settings, 
 | Session theft/replay | HttpOnly cookie, Secure with HTTPS, expiry, CSRF binding, logout | auth tests |
 | Unsafe process termination or PID reuse | default-off allowlist, ownership and protected-target policy, typed confirmation, pidfd with identity recheck, SIGTERM only | policy, adapter and API tests with fake signaling; real pidfd SIGTERM test against a test-owned disposable child |
 | Docker socket grants broad authority | existing permissions only, default-off full-ID allowlist, inspect identity/state, exact operations, typed confirmation, no raw API | policy, adapter, API and UI tests with fake clients; official SDK transport test against a disposable Unix socket fixture |
-| Privilege escalation through services | allowlist, non-protected units, existing D-Bus authorization, no shell | policy tests |
+| Privilege escalation through services | allowlist, non-protected units, existing D-Bus authorization, no shell | policy tests with fake buses and a private D-Bus transport fixture with a fake manager |
 | SQL injection or unbounded growth | parameterized statements, migrations, retention | database tests |
 | Sensitive data in logs/API | minimal inventory responses, no environment/token capture, authenticated and bounded on-demand container and service logs, no log text in audit, no-store header | disclosure and log API tests |
 | On-demand integration errors leak target or secret text through activity | record only module and generic unavailable outcome; omit target and source error text; skip canceled clients | on-demand failure audit and cancellation tests |
