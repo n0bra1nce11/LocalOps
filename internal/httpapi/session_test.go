@@ -751,6 +751,49 @@ func TestHistoryAndActivityRoutesValidateRequests(t *testing.T) {
 	}
 }
 
+func TestAPIErrorsUseStructuredJSON(t *testing.T) {
+	h := New("127.0.0.1:9876")
+	check := func(h http.Handler, method, path, origin, body string, status int, code string) {
+		t.Helper()
+		w := request(h, method, path, origin, body, nil, "")
+		if w.Code != status || w.Header().Get("Content-Type") != "application/json" {
+			t.Fatalf("%s: status=%d type=%q", path, w.Code, w.Header().Get("Content-Type"))
+		}
+		var response struct {
+			Error struct {
+				Code    string `json:"code"`
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil || response.Error.Code != code || response.Error.Message == "" {
+			t.Fatalf("%s: body=%q err=%v", path, w.Body.String(), err)
+		}
+	}
+	for _, tc := range []struct {
+		path   string
+		method string
+		status int
+		code   string
+	}{
+		{path: "/api/v1/unknown", method: "GET", status: 404, code: "not_found"},
+		{path: "/api/v1/health", method: "POST", status: 405, code: "method_not_allowed"},
+	} {
+		check(h, tc.method, tc.path, "", "", tc.status, tc.code)
+	}
+	path := filepath.Join(t.TempDir(), "credential.json")
+	if err := auth.Create(path, "correct horse battery staple"); err != nil {
+		t.Fatal(err)
+	}
+	credential, err := auth.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authenticated := NewWithAuth("127.0.0.1:9876", auth.NewManager(credential), Sources{})
+	check(authenticated, "GET", "/api/v1/session", "", "", 401, "unauthorized")
+	check(authenticated, "POST", "/api/v1/login", "", `{}`, 403, "forbidden")
+	check(authenticated, "POST", "/api/v1/login", "http://127.0.0.1:9876", `{"password":`, 400, "bad_request")
+}
+
 func request(h http.Handler, method, path, origin, body string, cookies []*http.Cookie, csrf string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, "http://127.0.0.1:9876"+path, bytes.NewBufferString(body))
 	if origin != "" {

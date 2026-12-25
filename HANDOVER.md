@@ -1,5 +1,7 @@
 # Handover
 
+Latest API checkpoint (2026-12-25): All explicit API errors and unknown API routes now return JSON `{error:{code,message}}`. Regression tests cover unknown route, method, session, origin and malformed login errors. Full Go/Vitest 59/59 suite, HTTP race suite and vet passed. Embedded build and Playwright 5/5 passed immediately before this backend increment. Next: activity coverage, disposable Docker/systemd action test environments and release/security review. This supersedes prior next-task wording.
+
 Latest table checkpoint (2026-12-25): Service, Storage, Network and Activity inventories now have sort controls; unavailable numeric readings sort after measured values. Targeted tests passed, full Go/Vitest 59/59 suite and Playwright 5/5 passed, and the embedded production build succeeded. The browser cold authenticated render was 111 ms. Remaining work includes structured API errors, activity coverage, disposable Docker/systemd action tests, manual accessibility review and release QA. This supersedes prior next-task wording.
 
 Latest Docker table checkpoint (2026-12-25): Container inventory now has a functional sort control for name, state and newest-created order. Unit and UI interaction tests passed; full Go/Vitest 55/55 suite, embedded build and Playwright 5/5 passed. The browser cold authenticated render was 120 ms. Other data tables still need sorting for the V1 UI requirement. Next: Services, Storage, Network and Activity sort controls, then remaining security/release gaps. This supersedes prior next-task wording.

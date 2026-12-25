@@ -1,6 +1,6 @@
 # API contract (planned; implemented routes marked)
 
-All API routes use `/api/v1`. A structured JSON error shape is planned; current errors are plain text. Sensitive endpoints require a session. State-changing routes require exact Origin and CSRF checks; management writes also require operation-specific confirmation. No cross-origin access is intended.
+All API routes use `/api/v1`. Errors have the shape `{"error":{"code":"bad_request","message":"invalid request"}}`; `code` is the lowercase HTTP status text with underscores. Sensitive endpoints require a session. State-changing routes require exact Origin and CSRF checks; management writes also require operation-specific confirmation. No cross-origin access is intended.
 
 | Route | Purpose | State |
 | --- | --- | --- |
@@ -27,7 +27,7 @@ All API routes use `/api/v1`. A structured JSON error shape is planned; current 
 | `GET/PUT /api/v1/settings` | effective and saved startup configuration; requires session, PUT also Origin and CSRF | implemented initial subset |
 | `GET /api/v1/history` | persisted resource samples; requires session cookie | implemented initial subset |
 
-Final response shapes and management routes will be documented when implemented and tested.
+The route details below describe implemented response shapes and remaining limitations.
 
 The system SSE route sends `event: system` with the same JSON snapshot as `GET /api/v1/system`, or `event: unavailable` with an empty object when collection fails. It uses the configured collection interval, allows at most four concurrent clients, rechecks the session before each sample, and closes on request or server shutdown. It accepts no query parameters. The browser falls back to two-second polling when the stream fails. Streams use `Cache-Control: no-store`.
 

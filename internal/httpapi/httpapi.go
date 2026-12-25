@@ -89,11 +89,13 @@ func NewWithAuth(listen string, manager *auth.Manager, sources Sources) http.Han
 
 func newHandler(listen string, manager *auth.Manager, sources Sources) http.Handler {
 	mux := http.NewServeMux()
-	mux.Handle("/api/", http.NotFoundHandler())
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
+		writeError(w, "not found", http.StatusNotFound)
+	})
 	mux.Handle("/", web.Handler())
 	mux.HandleFunc("/api/v1/health", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			writeError(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -104,34 +106,34 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 			busy := make(chan struct{}, 1)
 			mux.HandleFunc("/api/v1/storage/home-scan", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet {
-					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					writeError(w, "method not allowed", http.StatusMethodNotAllowed)
 					return
 				}
 				cookie, err := r.Cookie("localops_session")
 				if err != nil {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				if _, ok := manager.Session(cookie.Value); !ok {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				if r.URL.RawQuery != "" {
-					http.Error(w, "query not allowed", http.StatusBadRequest)
+					writeError(w, "query not allowed", http.StatusBadRequest)
 					return
 				}
 				select {
 				case busy <- struct{}{}:
 					defer func() { <-busy }()
 				default:
-					http.Error(w, "scan already running", http.StatusTooManyRequests)
+					writeError(w, "scan already running", http.StatusTooManyRequests)
 					return
 				}
 				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 				defer cancel()
 				result, err := sources.HomeScan(ctx)
 				if err != nil {
-					http.Error(w, "home scan unavailable", http.StatusServiceUnavailable)
+					writeError(w, "home scan unavailable", http.StatusServiceUnavailable)
 					return
 				}
 				w.Header().Set("Cache-Control", "no-store")
@@ -142,39 +144,39 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		if sources.NetworkHistory != nil {
 			mux.HandleFunc("/api/v1/network/history", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet {
-					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					writeError(w, "method not allowed", http.StatusMethodNotAllowed)
 					return
 				}
 				cookie, err := r.Cookie("localops_session")
 				if err != nil {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				if _, ok := manager.Session(cookie.Value); !ok {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				query, err := url.ParseQuery(r.URL.RawQuery)
 				if err != nil {
-					http.Error(w, "invalid query", http.StatusBadRequest)
+					writeError(w, "invalid query", http.StatusBadRequest)
 					return
 				}
 				for key, values := range query {
 					if (key != "name" && key != "since" && key != "limit") || len(values) != 1 {
-						http.Error(w, "invalid query", http.StatusBadRequest)
+						writeError(w, "invalid query", http.StatusBadRequest)
 						return
 					}
 				}
 				name := query.Get("name")
 				if !store.ValidNetworkName(name) {
-					http.Error(w, "invalid interface", http.StatusBadRequest)
+					writeError(w, "invalid interface", http.StatusBadRequest)
 					return
 				}
 				since := time.Now().Add(-7 * 24 * time.Hour)
 				if value := query.Get("since"); value != "" {
 					since, err = time.Parse(time.RFC3339, value)
 					if err != nil {
-						http.Error(w, "invalid since", http.StatusBadRequest)
+						writeError(w, "invalid since", http.StatusBadRequest)
 						return
 					}
 				}
@@ -182,7 +184,7 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 				if value := query.Get("limit"); value != "" {
 					limit, err = strconv.Atoi(value)
 					if err != nil || limit < 1 || limit > 10000 {
-						http.Error(w, "invalid limit", http.StatusBadRequest)
+						writeError(w, "invalid limit", http.StatusBadRequest)
 						return
 					}
 				}
@@ -190,7 +192,7 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 				defer cancel()
 				items, err := sources.NetworkHistory(ctx, name, since, limit)
 				if err != nil {
-					http.Error(w, "network history unavailable", http.StatusServiceUnavailable)
+					writeError(w, "network history unavailable", http.StatusServiceUnavailable)
 					return
 				}
 				w.Header().Set("Content-Type", "application/json")
@@ -200,33 +202,33 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		if sources.ServiceLogs != nil {
 			mux.HandleFunc("/api/v1/services/logs", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet {
-					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					writeError(w, "method not allowed", http.StatusMethodNotAllowed)
 					return
 				}
 				cookie, err := r.Cookie("localops_session")
 				if err != nil {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				if _, ok := manager.Session(cookie.Value); !ok {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				query, err := url.ParseQuery(r.URL.RawQuery)
 				if err != nil {
-					http.Error(w, "invalid query", http.StatusBadRequest)
+					writeError(w, "invalid query", http.StatusBadRequest)
 					return
 				}
 				scope, name := query.Get("scope"), query.Get("name")
 				if len(query) != 2 || len(query["scope"]) != 1 || len(query["name"]) != 1 || !services.ValidJournalTarget(scope, name) {
-					http.Error(w, "invalid service target", http.StatusBadRequest)
+					writeError(w, "invalid service target", http.StatusBadRequest)
 					return
 				}
 				ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 				defer cancel()
 				logs, err := sources.ServiceLogs(ctx, scope, name)
 				if err != nil {
-					http.Error(w, "service logs unavailable", http.StatusServiceUnavailable)
+					writeError(w, "service logs unavailable", http.StatusServiceUnavailable)
 					return
 				}
 				w.Header().Set("Content-Type", "application/json")
@@ -237,27 +239,27 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		if sources.DockerStorage != nil {
 			mux.HandleFunc("/api/v1/docker/storage", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet {
-					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					writeError(w, "method not allowed", http.StatusMethodNotAllowed)
 					return
 				}
 				cookie, err := r.Cookie("localops_session")
 				if err != nil {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				if _, ok := manager.Session(cookie.Value); !ok {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				if r.URL.RawQuery != "" {
-					http.Error(w, "invalid query", http.StatusBadRequest)
+					writeError(w, "invalid query", http.StatusBadRequest)
 					return
 				}
 				ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 				defer cancel()
 				usage, err := sources.DockerStorage(ctx)
 				if err != nil {
-					http.Error(w, "Docker storage unavailable", http.StatusServiceUnavailable)
+					writeError(w, "Docker storage unavailable", http.StatusServiceUnavailable)
 					return
 				}
 				w.Header().Set("Content-Type", "application/json")
@@ -267,33 +269,33 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		if sources.DockerLogs != nil {
 			mux.HandleFunc("/api/v1/docker/logs", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet {
-					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					writeError(w, "method not allowed", http.StatusMethodNotAllowed)
 					return
 				}
 				cookie, err := r.Cookie("localops_session")
 				if err != nil {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				if _, ok := manager.Session(cookie.Value); !ok {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				query, err := url.ParseQuery(r.URL.RawQuery)
 				if err != nil {
-					http.Error(w, "invalid query", http.StatusBadRequest)
+					writeError(w, "invalid query", http.StatusBadRequest)
 					return
 				}
 				id := query.Get("id")
 				if len(query) != 1 || len(query["id"]) != 1 || !management.ValidDockerID(id) {
-					http.Error(w, "invalid Docker ID", http.StatusBadRequest)
+					writeError(w, "invalid Docker ID", http.StatusBadRequest)
 					return
 				}
 				ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 				defer cancel()
 				logs, err := sources.DockerLogs(ctx, id)
 				if err != nil {
-					http.Error(w, "Docker logs unavailable", http.StatusServiceUnavailable)
+					writeError(w, "Docker logs unavailable", http.StatusServiceUnavailable)
 					return
 				}
 				w.Header().Set("Content-Type", "application/json")
@@ -304,33 +306,33 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		if sources.DockerStats != nil {
 			mux.HandleFunc("/api/v1/docker/stats", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet {
-					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					writeError(w, "method not allowed", http.StatusMethodNotAllowed)
 					return
 				}
 				cookie, err := r.Cookie("localops_session")
 				if err != nil {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				if _, ok := manager.Session(cookie.Value); !ok {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				query, err := url.ParseQuery(r.URL.RawQuery)
 				if err != nil {
-					http.Error(w, "invalid query", http.StatusBadRequest)
+					writeError(w, "invalid query", http.StatusBadRequest)
 					return
 				}
 				id := query.Get("id")
 				if len(query) != 1 || len(query["id"]) != 1 || !management.ValidDockerID(id) {
-					http.Error(w, "invalid Docker ID", http.StatusBadRequest)
+					writeError(w, "invalid Docker ID", http.StatusBadRequest)
 					return
 				}
 				ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 				defer cancel()
 				stats, err := sources.DockerStats(ctx, id)
 				if err != nil {
-					http.Error(w, "Docker stats unavailable", http.StatusServiceUnavailable)
+					writeError(w, "Docker stats unavailable", http.StatusServiceUnavailable)
 					return
 				}
 				w.Header().Set("Content-Type", "application/json")
@@ -340,51 +342,51 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		if sources.ServiceAction != nil {
 			mux.HandleFunc("/api/v1/services/action", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodPost {
-					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					writeError(w, "method not allowed", http.StatusMethodNotAllowed)
 					return
 				}
 				cookie, err := r.Cookie("localops_session")
 				if err != nil {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				csrf, ok := manager.Session(cookie.Value)
 				if !ok {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				if r.Header.Get("Origin") != "http://"+listen || subtle.ConstantTimeCompare([]byte(csrf), []byte(r.Header.Get("X-CSRF-Token"))) != 1 {
-					http.Error(w, "forbidden", http.StatusForbidden)
+					writeError(w, "forbidden", http.StatusForbidden)
 					return
 				}
 				decoder := json.NewDecoder(io.LimitReader(r.Body, 4097))
 				decoder.DisallowUnknownFields()
 				var request management.ServiceRequest
 				if err := decoder.Decode(&request); err != nil {
-					http.Error(w, "invalid request", http.StatusBadRequest)
+					writeError(w, "invalid request", http.StatusBadRequest)
 					return
 				}
 				var extra any
 				if err := decoder.Decode(&extra); err != io.EOF || !management.ValidServiceRequest(request) {
-					http.Error(w, "invalid service action", http.StatusBadRequest)
+					writeError(w, "invalid service action", http.StatusBadRequest)
 					return
 				}
 				if sources.Audit == nil {
-					http.Error(w, "audit unavailable", http.StatusServiceUnavailable)
+					writeError(w, "audit unavailable", http.StatusServiceUnavailable)
 					return
 				}
 				ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 				defer cancel()
 				target := request.Scope + ":" + request.Name
 				if err := sources.Audit(ctx, store.Event{At: time.Now().UTC(), Type: "action_request", Module: "services", Outcome: request.Operation, Target: target}); err != nil {
-					http.Error(w, "audit unavailable", http.StatusServiceUnavailable)
+					writeError(w, "audit unavailable", http.StatusServiceUnavailable)
 					return
 				}
 				if err := sources.ServiceAction(ctx, request); err != nil {
 					if auditErr := auditActionOutcome(sources.Audit, store.Event{At: time.Now().UTC(), Type: "action_outcome", Module: "services", Outcome: "denied", Target: target}); auditErr != nil {
 						slog.Error("service action audit failed", "error", auditErr)
 					}
-					http.Error(w, "service action denied", http.StatusForbidden)
+					writeError(w, "service action denied", http.StatusForbidden)
 					return
 				}
 				if err := auditActionOutcome(sources.Audit, store.Event{At: time.Now().UTC(), Type: "action_outcome", Module: "services", Outcome: "ok", Target: target}); err != nil {
@@ -396,50 +398,50 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		if sources.DockerAction != nil {
 			mux.HandleFunc("/api/v1/docker/action", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodPost {
-					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					writeError(w, "method not allowed", http.StatusMethodNotAllowed)
 					return
 				}
 				cookie, err := r.Cookie("localops_session")
 				if err != nil {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				csrf, ok := manager.Session(cookie.Value)
 				if !ok {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				if r.Header.Get("Origin") != "http://"+listen || subtle.ConstantTimeCompare([]byte(csrf), []byte(r.Header.Get("X-CSRF-Token"))) != 1 {
-					http.Error(w, "forbidden", http.StatusForbidden)
+					writeError(w, "forbidden", http.StatusForbidden)
 					return
 				}
 				decoder := json.NewDecoder(io.LimitReader(r.Body, 4097))
 				decoder.DisallowUnknownFields()
 				var request management.DockerRequest
 				if err := decoder.Decode(&request); err != nil {
-					http.Error(w, "invalid request", http.StatusBadRequest)
+					writeError(w, "invalid request", http.StatusBadRequest)
 					return
 				}
 				var extra any
 				if err := decoder.Decode(&extra); err != io.EOF || !management.ValidDockerRequest(request) {
-					http.Error(w, "invalid Docker action", http.StatusBadRequest)
+					writeError(w, "invalid Docker action", http.StatusBadRequest)
 					return
 				}
 				if sources.Audit == nil {
-					http.Error(w, "audit unavailable", http.StatusServiceUnavailable)
+					writeError(w, "audit unavailable", http.StatusServiceUnavailable)
 					return
 				}
 				ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 				defer cancel()
 				if err := sources.Audit(ctx, store.Event{At: time.Now().UTC(), Type: "action_request", Module: "docker", Outcome: request.Operation, Target: request.ID}); err != nil {
-					http.Error(w, "audit unavailable", http.StatusServiceUnavailable)
+					writeError(w, "audit unavailable", http.StatusServiceUnavailable)
 					return
 				}
 				if err := sources.DockerAction(ctx, request); err != nil {
 					if auditErr := auditActionOutcome(sources.Audit, store.Event{At: time.Now().UTC(), Type: "action_outcome", Module: "docker", Outcome: "denied", Target: request.ID}); auditErr != nil {
 						slog.Error("Docker action audit failed", "error", auditErr)
 					}
-					http.Error(w, "Docker action denied", http.StatusForbidden)
+					writeError(w, "Docker action denied", http.StatusForbidden)
 					return
 				}
 				if err := auditActionOutcome(sources.Audit, store.Event{At: time.Now().UTC(), Type: "action_outcome", Module: "docker", Outcome: "ok", Target: request.ID}); err != nil {
@@ -451,55 +453,55 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		if sources.TerminateProcess != nil {
 			mux.HandleFunc("/api/v1/processes/terminate", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodPost {
-					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					writeError(w, "method not allowed", http.StatusMethodNotAllowed)
 					return
 				}
 				cookie, err := r.Cookie("localops_session")
 				if err != nil {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				csrf, ok := manager.Session(cookie.Value)
 				if !ok {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				if r.Header.Get("Origin") != "http://"+listen || subtle.ConstantTimeCompare([]byte(csrf), []byte(r.Header.Get("X-CSRF-Token"))) != 1 {
-					http.Error(w, "forbidden", http.StatusForbidden)
+					writeError(w, "forbidden", http.StatusForbidden)
 					return
 				}
 				decoder := json.NewDecoder(io.LimitReader(r.Body, 4097))
 				decoder.DisallowUnknownFields()
 				var request management.ProcessRequest
 				if err := decoder.Decode(&request); err != nil {
-					http.Error(w, "invalid request", http.StatusBadRequest)
+					writeError(w, "invalid request", http.StatusBadRequest)
 					return
 				}
 				var extra any
 				if err := decoder.Decode(&extra); err != io.EOF {
-					http.Error(w, "invalid request", http.StatusBadRequest)
+					writeError(w, "invalid request", http.StatusBadRequest)
 					return
 				}
 				if request.PID <= 2 || request.ExpectedStartTicks == 0 || request.ExpectedName == "" || len(request.ExpectedName) > 128 || request.Confirmation != "TERMINATE "+strconv.Itoa(request.PID) {
-					http.Error(w, "invalid confirmation or target", http.StatusBadRequest)
+					writeError(w, "invalid confirmation or target", http.StatusBadRequest)
 					return
 				}
 				if sources.Audit == nil {
-					http.Error(w, "audit unavailable", http.StatusServiceUnavailable)
+					writeError(w, "audit unavailable", http.StatusServiceUnavailable)
 					return
 				}
 				ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 				defer cancel()
 				target := strconv.Itoa(request.PID)
 				if err := sources.Audit(ctx, store.Event{At: time.Now().UTC(), Type: "action_request", Module: "processes", Outcome: "requested", Target: target}); err != nil {
-					http.Error(w, "audit unavailable", http.StatusServiceUnavailable)
+					writeError(w, "audit unavailable", http.StatusServiceUnavailable)
 					return
 				}
 				if err := sources.TerminateProcess(ctx, request); err != nil {
 					if auditErr := auditActionOutcome(sources.Audit, store.Event{At: time.Now().UTC(), Type: "action_outcome", Module: "processes", Outcome: "denied", Target: target}); auditErr != nil {
 						slog.Error("process action audit failed", "error", auditErr)
 					}
-					http.Error(w, "process termination denied", http.StatusForbidden)
+					writeError(w, "process termination denied", http.StatusForbidden)
 					return
 				}
 				if err := auditActionOutcome(sources.Audit, store.Event{At: time.Now().UTC(), Type: "action_outcome", Module: "processes", Outcome: "ok", Target: target}); err != nil {
@@ -511,17 +513,17 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		if sources.SettingsRead != nil {
 			mux.HandleFunc("/api/v1/settings", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet && r.Method != http.MethodPut {
-					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					writeError(w, "method not allowed", http.StatusMethodNotAllowed)
 					return
 				}
 				cookie, err := r.Cookie("localops_session")
 				if err != nil {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				csrf, ok := manager.Session(cookie.Value)
 				if !ok {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
@@ -529,27 +531,27 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 				var view config.SettingsView
 				if r.Method == http.MethodPut {
 					if r.Header.Get("Origin") != "http://"+listen || subtle.ConstantTimeCompare([]byte(csrf), []byte(r.Header.Get("X-CSRF-Token"))) != 1 {
-						http.Error(w, "forbidden", http.StatusForbidden)
+						writeError(w, "forbidden", http.StatusForbidden)
 						return
 					}
 					if sources.SettingsWrite == nil {
-						http.Error(w, "settings read-only", http.StatusServiceUnavailable)
+						writeError(w, "settings read-only", http.StatusServiceUnavailable)
 						return
 					}
 					decoder := json.NewDecoder(io.LimitReader(r.Body, 4097))
 					decoder.DisallowUnknownFields()
 					var input config.Preferences
 					if err := decoder.Decode(&input); err != nil {
-						http.Error(w, "invalid request", http.StatusBadRequest)
+						writeError(w, "invalid request", http.StatusBadRequest)
 						return
 					}
 					var extra any
 					if err := decoder.Decode(&extra); err != io.EOF {
-						http.Error(w, "invalid request", http.StatusBadRequest)
+						writeError(w, "invalid request", http.StatusBadRequest)
 						return
 					}
 					if err := config.ValidatePreferences(input); err != nil {
-						http.Error(w, "invalid settings", http.StatusBadRequest)
+						writeError(w, "invalid settings", http.StatusBadRequest)
 						return
 					}
 					view, err = sources.SettingsWrite(ctx, input)
@@ -557,7 +559,7 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 					view, err = sources.SettingsRead(ctx)
 				}
 				if err != nil {
-					http.Error(w, "settings unavailable", http.StatusServiceUnavailable)
+					writeError(w, "settings unavailable", http.StatusServiceUnavailable)
 					return
 				}
 				w.Header().Set("Content-Type", "application/json")
@@ -567,16 +569,16 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		if sources.Docker != nil {
 			mux.HandleFunc("/api/v1/docker", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet {
-					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					writeError(w, "method not allowed", http.StatusMethodNotAllowed)
 					return
 				}
 				cookie, err := r.Cookie("localops_session")
 				if err != nil {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				if _, ok := manager.Session(cookie.Value); !ok {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
@@ -588,16 +590,16 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		if sources.Services != nil {
 			mux.HandleFunc("/api/v1/services", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet {
-					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					writeError(w, "method not allowed", http.StatusMethodNotAllowed)
 					return
 				}
 				cookie, err := r.Cookie("localops_session")
 				if err != nil {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				if _, ok := manager.Session(cookie.Value); !ok {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
@@ -609,26 +611,26 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		if sources.History != nil {
 			mux.HandleFunc("/api/v1/history", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet {
-					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					writeError(w, "method not allowed", http.StatusMethodNotAllowed)
 					return
 				}
 				cookie, err := r.Cookie("localops_session")
 				if err != nil {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				if _, ok := manager.Session(cookie.Value); !ok {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				query, err := url.ParseQuery(r.URL.RawQuery)
 				if err != nil {
-					http.Error(w, "invalid query", http.StatusBadRequest)
+					writeError(w, "invalid query", http.StatusBadRequest)
 					return
 				}
 				for key, values := range query {
 					if (key != "since" && key != "limit") || len(values) != 1 {
-						http.Error(w, "invalid query", http.StatusBadRequest)
+						writeError(w, "invalid query", http.StatusBadRequest)
 						return
 					}
 				}
@@ -636,7 +638,7 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 				if value := query.Get("since"); value != "" {
 					since, err = time.Parse(time.RFC3339, value)
 					if err != nil {
-						http.Error(w, "invalid since", http.StatusBadRequest)
+						writeError(w, "invalid since", http.StatusBadRequest)
 						return
 					}
 				}
@@ -644,7 +646,7 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 				if value := query.Get("limit"); value != "" {
 					limit, err = strconv.Atoi(value)
 					if err != nil || limit < 1 || limit > 10000 {
-						http.Error(w, "invalid limit", http.StatusBadRequest)
+						writeError(w, "invalid limit", http.StatusBadRequest)
 						return
 					}
 				}
@@ -652,7 +654,7 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 				defer cancel()
 				items, err := sources.History(ctx, since, limit)
 				if err != nil {
-					http.Error(w, "history unavailable", http.StatusServiceUnavailable)
+					writeError(w, "history unavailable", http.StatusServiceUnavailable)
 					return
 				}
 				w.Header().Set("Content-Type", "application/json")
@@ -662,39 +664,39 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		if sources.Activity != nil {
 			mux.HandleFunc("/api/v1/activity", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet {
-					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					writeError(w, "method not allowed", http.StatusMethodNotAllowed)
 					return
 				}
 				cookie, err := r.Cookie("localops_session")
 				if err != nil {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				if _, ok := manager.Session(cookie.Value); !ok {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				query, err := url.ParseQuery(r.URL.RawQuery)
 				if err != nil {
-					http.Error(w, "invalid query", http.StatusBadRequest)
+					writeError(w, "invalid query", http.StatusBadRequest)
 					return
 				}
 				for key, values := range query {
 					if (key != "module" && key != "limit") || len(values) != 1 {
-						http.Error(w, "invalid query", http.StatusBadRequest)
+						writeError(w, "invalid query", http.StatusBadRequest)
 						return
 					}
 				}
 				module := query.Get("module")
 				if len(module) > 64 || strings.ContainsAny(module, "\r\n\x00") {
-					http.Error(w, "invalid module", http.StatusBadRequest)
+					writeError(w, "invalid module", http.StatusBadRequest)
 					return
 				}
 				limit := 100
 				if value := query.Get("limit"); value != "" {
 					limit, err = strconv.Atoi(value)
 					if err != nil || limit < 1 || limit > 1000 {
-						http.Error(w, "invalid limit", http.StatusBadRequest)
+						writeError(w, "invalid limit", http.StatusBadRequest)
 						return
 					}
 				}
@@ -702,7 +704,7 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 				defer cancel()
 				items, err := sources.Activity(ctx, module, limit)
 				if err != nil {
-					http.Error(w, "activity unavailable", http.StatusServiceUnavailable)
+					writeError(w, "activity unavailable", http.StatusServiceUnavailable)
 					return
 				}
 				w.Header().Set("Content-Type", "application/json")
@@ -712,23 +714,23 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		if sources.Network != nil {
 			mux.HandleFunc("/api/v1/network", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet {
-					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					writeError(w, "method not allowed", http.StatusMethodNotAllowed)
 					return
 				}
 				cookie, err := r.Cookie("localops_session")
 				if err != nil {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				if _, ok := manager.Session(cookie.Value); !ok {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 				defer cancel()
 				items, err := sources.Network(ctx)
 				if err != nil {
-					http.Error(w, "network unavailable", http.StatusServiceUnavailable)
+					writeError(w, "network unavailable", http.StatusServiceUnavailable)
 					return
 				}
 				w.Header().Set("Content-Type", "application/json")
@@ -738,23 +740,23 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		if sources.Storage != nil {
 			mux.HandleFunc("/api/v1/storage", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet {
-					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					writeError(w, "method not allowed", http.StatusMethodNotAllowed)
 					return
 				}
 				cookie, err := r.Cookie("localops_session")
 				if err != nil {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				if _, ok := manager.Session(cookie.Value); !ok {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 				defer cancel()
 				mounts, err := sources.Storage(ctx)
 				if err != nil {
-					http.Error(w, "storage unavailable", http.StatusServiceUnavailable)
+					writeError(w, "storage unavailable", http.StatusServiceUnavailable)
 					return
 				}
 				w.Header().Set("Content-Type", "application/json")
@@ -764,23 +766,23 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		if sources.Processes != nil {
 			mux.HandleFunc("/api/v1/processes", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet {
-					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					writeError(w, "method not allowed", http.StatusMethodNotAllowed)
 					return
 				}
 				cookie, err := r.Cookie("localops_session")
 				if err != nil {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				if _, ok := manager.Session(cookie.Value); !ok {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 				defer cancel()
 				items, err := sources.Processes(ctx)
 				if err != nil {
-					http.Error(w, "processes unavailable", http.StatusServiceUnavailable)
+					writeError(w, "processes unavailable", http.StatusServiceUnavailable)
 					return
 				}
 				w.Header().Set("Content-Type", "application/json")
@@ -790,23 +792,23 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		if sources.Ports != nil {
 			mux.HandleFunc("/api/v1/ports", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet {
-					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					writeError(w, "method not allowed", http.StatusMethodNotAllowed)
 					return
 				}
 				cookie, err := r.Cookie("localops_session")
 				if err != nil {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				if _, ok := manager.Session(cookie.Value); !ok {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 				defer cancel()
 				sockets, err := sources.Ports(ctx)
 				if err != nil {
-					http.Error(w, "ports unavailable", http.StatusServiceUnavailable)
+					writeError(w, "ports unavailable", http.StatusServiceUnavailable)
 					return
 				}
 				w.Header().Set("Content-Type", "application/json")
@@ -817,32 +819,32 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 			streamSlots := make(chan struct{}, 4)
 			mux.HandleFunc("/api/v1/system/events", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet {
-					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					writeError(w, "method not allowed", http.StatusMethodNotAllowed)
 					return
 				}
 				cookie, err := r.Cookie("localops_session")
 				if err != nil {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				if _, ok := manager.Session(cookie.Value); !ok {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				if r.URL.RawQuery != "" {
-					http.Error(w, "query not allowed", http.StatusBadRequest)
+					writeError(w, "query not allowed", http.StatusBadRequest)
 					return
 				}
 				flusher, ok := w.(http.Flusher)
 				if !ok {
-					http.Error(w, "stream unavailable", http.StatusServiceUnavailable)
+					writeError(w, "stream unavailable", http.StatusServiceUnavailable)
 					return
 				}
 				select {
 				case streamSlots <- struct{}{}:
 					defer func() { <-streamSlots }()
 				default:
-					http.Error(w, "too many streams", http.StatusTooManyRequests)
+					writeError(w, "too many streams", http.StatusTooManyRequests)
 					return
 				}
 				interval := sources.SystemStreamInterval
@@ -898,23 +900,23 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 			})
 			mux.HandleFunc("/api/v1/system", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet {
-					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					writeError(w, "method not allowed", http.StatusMethodNotAllowed)
 					return
 				}
 				cookie, err := r.Cookie("localops_session")
 				if err != nil {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				if _, ok := manager.Session(cookie.Value); !ok {
-					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
 				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 				defer cancel()
 				snapshot, err := sources.System.Snapshot(ctx)
 				if err != nil {
-					http.Error(w, "system metrics unavailable", http.StatusServiceUnavailable)
+					writeError(w, "system metrics unavailable", http.StatusServiceUnavailable)
 					return
 				}
 				w.Header().Set("Content-Type", "application/json")
@@ -923,11 +925,11 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		}
 		mux.HandleFunc("/api/v1/login", func(w http.ResponseWriter, r *http.Request) {
 			if r.Method != http.MethodPost {
-				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+				writeError(w, "method not allowed", http.StatusMethodNotAllowed)
 				return
 			}
 			if r.Header.Get("Origin") != "http://"+listen {
-				http.Error(w, "forbidden", http.StatusForbidden)
+				writeError(w, "forbidden", http.StatusForbidden)
 				return
 			}
 			decoder := json.NewDecoder(io.LimitReader(r.Body, 2049))
@@ -936,17 +938,17 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 				Password string `json:"password"`
 			}
 			if err := decoder.Decode(&input); err != nil {
-				http.Error(w, "invalid request", http.StatusBadRequest)
+				writeError(w, "invalid request", http.StatusBadRequest)
 				return
 			}
 			var extra any
 			if err := decoder.Decode(&extra); err != io.EOF {
-				http.Error(w, "invalid request", http.StatusBadRequest)
+				writeError(w, "invalid request", http.StatusBadRequest)
 				return
 			}
 			token, csrf, ok := manager.Login(input.Password)
 			if !ok {
-				http.Error(w, "unauthorized", http.StatusUnauthorized)
+				writeError(w, "unauthorized", http.StatusUnauthorized)
 				return
 			}
 			http.SetCookie(w, &http.Cookie{Name: "localops_session", Value: token, Path: "/api/v1", MaxAge: 8 * 60 * 60, HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode})
@@ -957,17 +959,17 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		})
 		mux.HandleFunc("/api/v1/session", func(w http.ResponseWriter, r *http.Request) {
 			if r.Method != http.MethodGet {
-				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+				writeError(w, "method not allowed", http.StatusMethodNotAllowed)
 				return
 			}
 			cookie, err := r.Cookie("localops_session")
 			if err != nil {
-				http.Error(w, "unauthorized", http.StatusUnauthorized)
+				writeError(w, "unauthorized", http.StatusUnauthorized)
 				return
 			}
 			csrf, ok := manager.Session(cookie.Value)
 			if !ok {
-				http.Error(w, "unauthorized", http.StatusUnauthorized)
+				writeError(w, "unauthorized", http.StatusUnauthorized)
 				return
 			}
 			w.Header().Set("Content-Type", "application/json")
@@ -977,20 +979,20 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		})
 		mux.HandleFunc("/api/v1/logout", func(w http.ResponseWriter, r *http.Request) {
 			if r.Method != http.MethodPost {
-				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+				writeError(w, "method not allowed", http.StatusMethodNotAllowed)
 				return
 			}
 			if r.Header.Get("Origin") != "http://"+listen {
-				http.Error(w, "forbidden", http.StatusForbidden)
+				writeError(w, "forbidden", http.StatusForbidden)
 				return
 			}
 			cookie, err := r.Cookie("localops_session")
 			if err != nil {
-				http.Error(w, "unauthorized", http.StatusUnauthorized)
+				writeError(w, "unauthorized", http.StatusUnauthorized)
 				return
 			}
 			if !manager.Logout(cookie.Value, r.Header.Get("X-CSRF-Token")) {
-				http.Error(w, "forbidden", http.StatusForbidden)
+				writeError(w, "forbidden", http.StatusForbidden)
 				return
 			}
 			http.SetCookie(w, &http.Cookie{Name: "localops_session", Path: "/api/v1", MaxAge: -1, HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode})
@@ -1019,7 +1021,7 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 			w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'")
 		}
 		if r.Host != listen || (r.Header.Get("Origin") != "" && r.Header.Get("Origin") != "http://"+listen) {
-			http.Error(w, "forbidden", http.StatusForbidden)
+			writeError(w, "forbidden", http.StatusForbidden)
 			return
 		}
 		mux.ServeHTTP(w, r)
@@ -1029,6 +1031,18 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 type statusWriter struct {
 	http.ResponseWriter
 	code int
+}
+
+func writeError(w http.ResponseWriter, message string, status int) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	type detail struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	}
+	_ = json.NewEncoder(w).Encode(struct {
+		Error detail `json:"error"`
+	}{Error: detail{Code: strings.ToLower(strings.ReplaceAll(http.StatusText(status), " ", "_")), Message: message}})
 }
 
 // Once a management operation has run, a disconnected client must not prevent
