@@ -794,6 +794,69 @@ func TestAPIErrorsUseStructuredJSON(t *testing.T) {
 	check(authenticated, "POST", "/api/v1/login", "http://127.0.0.1:9876", `{"password":`, 400, "bad_request")
 }
 
+func TestOnDemandModuleFailuresAuditWithoutTargetsOrErrorDetails(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "credential.json")
+	if err := auth.Create(path, "correct horse battery staple"); err != nil {
+		t.Fatal(err)
+	}
+	credential, err := auth.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const id = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	var events []store.Event
+	h := NewWithAuth("127.0.0.1:9876", auth.NewManager(credential), Sources{
+		HomeScan: func(context.Context) (storage.ScanResult, error) {
+			return storage.ScanResult{}, errors.New("secret home path")
+		},
+		NetworkHistory: func(context.Context, string, time.Time, int) ([]store.NetworkSample, error) {
+			return nil, errors.New("secret interface detail")
+		},
+		ServiceLogs: func(context.Context, string, string) (services.ServiceLogs, error) {
+			return services.ServiceLogs{}, errors.New("secret journal detail")
+		},
+		DockerLogs: func(context.Context, string) (docker.Logs, error) {
+			return docker.Logs{}, errors.New("secret container detail")
+		},
+		DockerStats: func(context.Context, string) (docker.Stats, error) {
+			return docker.Stats{}, errors.New("secret stats detail")
+		},
+		DockerStorage: func(context.Context) (docker.DiskUsage, error) {
+			return docker.DiskUsage{}, errors.New("secret storage detail")
+		},
+		Audit: func(_ context.Context, event store.Event) error { events = append(events, event); return nil },
+	})
+	login := request(h, "POST", "/api/v1/login", "http://127.0.0.1:9876", `{"password":"correct horse battery staple"}`, nil, "")
+	cookies := login.Result().Cookies()
+	for _, tc := range []struct{ path, module string }{
+		{"/api/v1/storage/home-scan", "storage"},
+		{"/api/v1/network/history?name=eth0", "network"},
+		{"/api/v1/services/logs?scope=user&name=demo.service", "services"},
+		{"/api/v1/docker/logs?id=" + id, "docker"},
+		{"/api/v1/docker/stats?id=" + id, "docker"},
+		{"/api/v1/docker/storage", "docker"},
+	} {
+		if got := request(h, "GET", tc.path, "", "", cookies, "").Code; got != 503 {
+			t.Fatalf("%s returned %d", tc.path, got)
+		}
+		if len(events) == 0 || events[len(events)-1].Type != "module_error" || events[len(events)-1].Module != tc.module || events[len(events)-1].Target != "" || events[len(events)-1].Outcome != "unavailable" {
+			t.Fatalf("%s produced events %+v", tc.path, events)
+		}
+	}
+	if len(events) != 6 {
+		t.Fatalf("wanted six module errors, got %+v", events)
+	}
+}
+
+func TestCanceledOnDemandRequestDoesNotCreateModuleError(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	recordReadFailure(ctx, func(context.Context, store.Event) error {
+		t.Fatal("client cancellation was audited as module failure")
+		return nil
+	}, "docker")
+}
+
 func request(h http.Handler, method, path, origin, body string, cookies []*http.Cookie, csrf string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, "http://127.0.0.1:9876"+path, bytes.NewBufferString(body))
 	if origin != "" {

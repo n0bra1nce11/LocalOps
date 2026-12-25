@@ -13,6 +13,7 @@ Assets: process and container metadata, local service state, metrics, settings, 
 | Privilege escalation through services | allowlist, non-protected units, existing D-Bus authorization, no shell | policy tests |
 | SQL injection or unbounded growth | parameterized statements, migrations, retention | database tests |
 | Sensitive data in logs/API | minimal inventory responses, no environment/token capture, authenticated and bounded on-demand container and service logs, no log text in audit, no-store header | disclosure and log API tests |
+| On-demand integration errors leak target or secret text through activity | record only module and generic unavailable outcome; omit target and source error text; skip canceled clients | on-demand failure audit and cancellation tests |
 | Optional integration hangs/crashes | deadlines, recoverable errors, bounded workers | timeout tests |
 | Long-lived stream outlives authorization or exhausts workers | session recheck per event, four-client limit, context cancellation and shutdown signal | SSE authentication, revocation and browser tests |
 | Client disconnect loses management action outcome | pre-action audit write must succeed; outcome write uses an independent bounded context after the action | cancellation regression test, HTTP race suite |

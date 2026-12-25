@@ -133,6 +133,7 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 				defer cancel()
 				result, err := sources.HomeScan(ctx)
 				if err != nil {
+					recordReadFailure(r.Context(), sources.Audit, "storage")
 					writeError(w, "home scan unavailable", http.StatusServiceUnavailable)
 					return
 				}
@@ -192,6 +193,7 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 				defer cancel()
 				items, err := sources.NetworkHistory(ctx, name, since, limit)
 				if err != nil {
+					recordReadFailure(r.Context(), sources.Audit, "network")
 					writeError(w, "network history unavailable", http.StatusServiceUnavailable)
 					return
 				}
@@ -228,6 +230,7 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 				defer cancel()
 				logs, err := sources.ServiceLogs(ctx, scope, name)
 				if err != nil {
+					recordReadFailure(r.Context(), sources.Audit, "services")
 					writeError(w, "service logs unavailable", http.StatusServiceUnavailable)
 					return
 				}
@@ -259,6 +262,7 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 				defer cancel()
 				usage, err := sources.DockerStorage(ctx)
 				if err != nil {
+					recordReadFailure(r.Context(), sources.Audit, "docker")
 					writeError(w, "Docker storage unavailable", http.StatusServiceUnavailable)
 					return
 				}
@@ -295,6 +299,7 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 				defer cancel()
 				logs, err := sources.DockerLogs(ctx, id)
 				if err != nil {
+					recordReadFailure(r.Context(), sources.Audit, "docker")
 					writeError(w, "Docker logs unavailable", http.StatusServiceUnavailable)
 					return
 				}
@@ -332,6 +337,7 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 				defer cancel()
 				stats, err := sources.DockerStats(ctx, id)
 				if err != nil {
+					recordReadFailure(r.Context(), sources.Audit, "docker")
 					writeError(w, "Docker stats unavailable", http.StatusServiceUnavailable)
 					return
 				}
@@ -1043,6 +1049,17 @@ func writeError(w http.ResponseWriter, message string, status int) {
 	_ = json.NewEncoder(w).Encode(struct {
 		Error detail `json:"error"`
 	}{Error: detail{Code: strings.ToLower(strings.ReplaceAll(http.StatusText(status), " ", "_")), Message: message}})
+}
+
+func recordReadFailure(requestCtx context.Context, write AuditWriter, module string) {
+	if write == nil || requestCtx.Err() != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := write(ctx, store.Event{At: time.Now().UTC(), Type: "module_error", Module: module, Outcome: "unavailable"}); err != nil {
+		slog.Warn("module error audit failed", "module", module, "error", err)
+	}
 }
 
 // Once a management operation has run, a disconnected client must not prevent
