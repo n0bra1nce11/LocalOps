@@ -4,6 +4,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { filterSockets, formatBytes, Metric, SystemPanel, type Socket, type SystemSnapshot } from './components';
 import ProcessPanel, { type Process, type ProcessActionRequest } from './ProcessPanel';
 import StoragePanel, { type Mount, type HomeScan } from './StoragePanel';
+import OverviewStats from './OverviewStats';
 import NetworkPanel, { type NetworkInterface, type NetworkHistorySample } from './NetworkPanel';
 import ActivityPanel, { type AuditEvent } from './ActivityPanel';
 import ServicePanel, { type ServiceSnapshot, type ServiceActionRequest, type ServiceLogs } from './ServicePanel';
@@ -57,6 +58,7 @@ export default function App() {
   const [processes, setProcesses] = useState<Process[]>([]);
   const [processesLoaded, setProcessesLoaded] = useState(false);
   const [mounts, setMounts] = useState<Mount[]>([]);
+  const [storageLoaded, setStorageLoaded] = useState(false);
   const [interfaces, setInterfaces] = useState<NetworkInterface[]>([]);
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [services, setServices] = useState<ServiceSnapshot | null>(null);
@@ -100,7 +102,7 @@ export default function App() {
       catch { if (active) setProcessError('Process inventory is unavailable.'); }
     };
     const loadStorage = async () => {
-      try { const value = await readJSON<Mount[]>('/api/v1/storage'); if (active) { setMounts(value); setStorageError(''); } }
+      try { const value = await readJSON<Mount[]>('/api/v1/storage'); if (active) { setMounts(value); setStorageLoaded(true); setStorageError(''); } }
       catch { if (active) setStorageError('Storage information is unavailable.'); }
     };
     const loadNetwork = async () => {
@@ -201,7 +203,7 @@ export default function App() {
     <main className="workspace"><header className="topbar"><div><div className="eyebrow">LOCAL MACHINE / {page.toUpperCase()}</div><h1>{page}</h1></div><div className="top-actions"><span className="host-chip">{system?.hostname ?? 'Loading host'}</span><button className="icon-button" aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button><button className="button secondary" onClick={() => void signOut()}>Sign out</button></div></header>
       <div className="content"><div className="status-row"><span className={`status-dot ${systemError || stale ? 'degraded' : ''}`} />{systemError ? systemError : stale ? 'Data is stale' : system ? `Live data · updated ${new Date(system.timestamp).toLocaleTimeString()}` : 'Loading live data…'}</div>
         {signOutError && <p role="alert" className="error">{signOutError}</p>}
-        {page === 'Overview' && <><div className="intro"><div><h2>Machine at a glance</h2><p>Live readings from this Linux host.</p></div><span className="pill">Refreshes every 2 seconds</span></div>{system ? <SystemPanel snapshot={system} /> : <div className="panel empty">{systemError || 'Loading system metrics…'}</div>}<div className="overview-grid"><button className="panel link-panel" onClick={() => setPage('Ports')}><Plug size={20} /><strong>Listening ports</strong><span>{portsLoaded ? sockets.filter((s) => s.state === 'LISTEN').length : '—'}</span><small>{portsError || 'Open port inventory →'}</small></button><button className="panel link-panel" onClick={() => setPage('System')}><Cpu size={20} /><strong>System details</strong><span>{system ? formatBytes(system.memory_total_bytes) : '—'}</span><small>Open system metrics →</small></button></div><HistoryChart points={history} memoryTotalBytes={system?.memory_total_bytes ?? null} /><OverviewExtras processes={processes} events={events} processesLoaded={processesLoaded} activityLoaded={activityLoaded} processError={processError} activityError={activityError} go={setPage} /></>}
+        {page === 'Overview' && <><div className="intro"><div><h2>Machine at a glance</h2><p>Live readings from this Linux host.</p></div><span className="pill">Refreshes every 2 seconds</span></div>{system ? <SystemPanel snapshot={system} /> : <div className="panel empty">{systemError || 'Loading system metrics…'}</div>}<div className="overview-grid"><button className="panel link-panel" onClick={() => setPage('Ports')}><Plug size={20} /><strong>Listening ports</strong><span>{portsLoaded ? sockets.filter((s) => s.state === 'LISTEN').length : '—'}</span><small>{portsError || 'Open port inventory →'}</small></button><button className="panel link-panel" onClick={() => setPage('System')}><Cpu size={20} /><strong>System details</strong><span>{system ? formatBytes(system.memory_total_bytes) : '—'}</span><small>Open system metrics →</small></button></div><OverviewStats docker={docker} services={services} rootUsage={mounts.find((mount) => mount.mount_point === '/')?.usage ?? null} dockerLoading={!docker && !dockerError} servicesLoading={!services && !servicesError} storageLoading={!storageLoaded && !storageError} go={setPage} /><HistoryChart points={history} memoryTotalBytes={system?.memory_total_bytes ?? null} /><OverviewExtras processes={processes} events={events} processesLoaded={processesLoaded} activityLoaded={activityLoaded} processError={processError} activityError={activityError} go={setPage} /></>}
         {page === 'System' && (system ? <><SystemPanel snapshot={system} showCores /><HistoryChart points={history} memoryTotalBytes={system.memory_total_bytes} /></> : <div className="panel empty">{systemError || 'Loading system metrics…'}</div>)}
         {page === 'Ports' && <>{portsError && <p role="alert" className="error">{portsError}</p>}<PortsPanel sockets={sockets} /></>}
         {page === 'Processes' && <>{processError && <p role="alert" className="error">{processError}</p>}<ProcessPanel processes={processes} allowedNames={settings?.active_process_termination_allowlist ?? []} onTerminate={settings?.active_process_termination_allowlist?.length ? terminateProcess : undefined} /></>}
