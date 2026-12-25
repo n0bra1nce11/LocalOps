@@ -10,6 +10,8 @@ const binary = resolve(import.meta.dirname, '../bin/localops');
 const sampleScript = resolve(import.meta.dirname, 'benchmark_idle.py');
 const address = '127.0.0.1:18887';
 const password = 'localops disposable connected benchmark';
+const clients = Number(process.argv[2] || '1');
+if (!Number.isInteger(clients) || clients < 1 || clients > 4) throw new Error('client count must be 1..4');
 const state = await mkdtemp(join(tmpdir(), 'localops-connected-'));
 await chmod(state, 0o700);
 let server;
@@ -39,12 +41,21 @@ try {
   await page.getByRole('button', { name: 'Sign in' }).click();
   await stream;
   await page.getByText('Live data', { exact: false }).waitFor();
+  const sessionState = await page.context().storageState();
+  for (let index = 1; index < clients; index++) {
+    const context = await browser.newContext({ storageState: sessionState });
+    const clientPage = await context.newPage();
+    const connected = clientPage.waitForResponse((response) => response.url().endsWith('/api/v1/system/events'));
+    await clientPage.goto(`http://${address}/`);
+    await connected;
+    await clientPage.getByText('Live data', { exact: false }).waitFor();
+  }
   const sample = spawn('python3', [sampleScript, String(server.pid), '--seconds', '15'], { stdio: ['ignore', 'pipe', 'pipe'] });
   let output = '', error = '';
   sample.stdout.on('data', (chunk) => { output += chunk.toString(); });
   sample.stderr.on('data', (chunk) => { error += chunk.toString(); });
   if (await waitClose(sample) !== 0) throw new Error(`Sampling failed: ${error}`);
-  process.stdout.write(`connected_browser=1\n${output}`);
+  process.stdout.write(`connected_browsers=${clients}\n${output}`);
 } finally {
   if (browser) await browser.close();
   if (server) { server.kill('SIGTERM'); if (server.exitCode === null) await waitClose(server); }

@@ -16,4 +16,15 @@ Repeat these measurements on a quiet reference machine and under a connected das
 
 On the same Kali workstation, with Node 20.20.2, Go 1.26.12 and system Chromium 156.0.8078.129, Playwright opened a fresh browser context with an existing authenticated session and no shared HTTP cache. It timed from navigation to the embedded dashboard's first visible “Live data” status. Two local runs measured **147 ms and 150 ms**. This includes static asset retrieval, React startup and the first system API response, but excludes passphrase entry and authentication. These are workstation observations, not a repeatable guarantee or CI measurement. The built frontend was 586.62 kB minified JavaScript (158.72 kB gzip). The build still warns about a chunk over 500 kB.
 
-After SSE integration, two further cold authenticated renders measured **132 ms and 230 ms** with the same test method. The updated frontend was 586.98 kB minified JavaScript (158.85 kB gzip). Connected-client backend CPU/RSS and four-client load remain unmeasured.
+After SSE integration, two further cold authenticated renders measured **132 ms and 230 ms** with the same test method. The updated frontend was 586.98 kB minified JavaScript (158.85 kB gzip).
+
+## Connected SSE observations, 2026-12-25
+
+On the same Kali workstation, `scripts/benchmark_connected.mjs` launched the embedded binary as an unprivileged user with disposable mode-0700 state and system Chromium 156. It authenticated one browser, confirmed the SSE response and waited for live data before invoking `scripts/benchmark_idle.py` on the backend PID for 15 seconds. A second run held four authenticated browser contexts with SSE connections. The script stopped its server and removed its state after each run.
+
+| Connected browsers | Duration | Backend CPU, one logical core | Sampled peak backend RSS |
+| --- | ---: | ---: | ---: |
+| 1 | 15.00 s | 1.933% | 21.80 MiB |
+| 4 | 15.00 s | 7.067% | 24.13 MiB |
+
+These are short, uncontrolled workstation observations. The below-1% CPU target applies to the idle backend without clients; connected streams do additional collection. The four-client server limit bounds this cost. Repeat on controlled reference hardware and assess whether a shared snapshot broadcaster would reduce connected CPU use before release.
