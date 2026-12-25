@@ -11,7 +11,7 @@ const sampleScript = resolve(import.meta.dirname, 'benchmark_idle.py');
 const address = '127.0.0.1:18887';
 const password = 'localops disposable connected benchmark';
 const clients = Number(process.argv[2] || '1');
-if (!Number.isInteger(clients) || clients < 1 || clients > 4) throw new Error('client count must be 1..4');
+if (!Number.isInteger(clients) || clients < 0 || clients > 4) throw new Error('client count must be 0..4');
 const state = await mkdtemp(join(tmpdir(), 'localops-connected-'));
 await chmod(state, 0o700);
 let server;
@@ -33,22 +33,24 @@ try {
     await new Promise((done) => setTimeout(done, 100));
   }
   if (!ready) throw new Error('Disposable server did not become ready');
-  browser = await chromium.launch({ executablePath: process.env.LOCALOPS_E2E_CHROMIUM || '/usr/bin/chromium', chromiumSandbox: true, headless: true });
-  const page = await browser.newPage();
-  await page.goto(`http://${address}/`);
-  await page.getByLabel('Passphrase').fill(password);
-  const stream = page.waitForResponse((response) => response.url().endsWith('/api/v1/system/events'));
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await stream;
-  await page.getByText('Live data', { exact: false }).waitFor();
-  const sessionState = await page.context().storageState();
-  for (let index = 1; index < clients; index++) {
-    const context = await browser.newContext({ storageState: sessionState });
-    const clientPage = await context.newPage();
-    const connected = clientPage.waitForResponse((response) => response.url().endsWith('/api/v1/system/events'));
-    await clientPage.goto(`http://${address}/`);
-    await connected;
-    await clientPage.getByText('Live data', { exact: false }).waitFor();
+  if (clients > 0) {
+    browser = await chromium.launch({ executablePath: process.env.LOCALOPS_E2E_CHROMIUM || '/usr/bin/chromium', chromiumSandbox: true, headless: true });
+    const page = await browser.newPage();
+    await page.goto(`http://${address}/`);
+    await page.getByLabel('Passphrase').fill(password);
+    const stream = page.waitForResponse((response) => response.url().endsWith('/api/v1/system/events'));
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await stream;
+    await page.getByText('Live data', { exact: false }).waitFor();
+    const sessionState = await page.context().storageState();
+    for (let index = 1; index < clients; index++) {
+      const context = await browser.newContext({ storageState: sessionState });
+      const clientPage = await context.newPage();
+      const connected = clientPage.waitForResponse((response) => response.url().endsWith('/api/v1/system/events'));
+      await clientPage.goto(`http://${address}/`);
+      await connected;
+      await clientPage.getByText('Live data', { exact: false }).waitFor();
+    }
   }
   const sample = spawn('python3', [sampleScript, String(server.pid), '--seconds', '15'], { stdio: ['ignore', 'pipe', 'pipe'] });
   let output = '', error = '';
