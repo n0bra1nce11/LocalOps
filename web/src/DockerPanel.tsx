@@ -6,6 +6,7 @@ export type DockerSnapshot = { timestamp:string; status:'available'|'unavailable
 export type DockerStats = {id:string;cpu_percent:number|null;memory_used_bytes:number;memory_limit_bytes:number;memory_percent:number|null};
 export type DockerLogs = {id:string;text:string;truncated:boolean};
 export type DockerStorage = {containers_bytes:number;images_bytes:number;volumes_bytes:number;build_cache_bytes:number;total_bytes:number;container_count:number;image_count:number;volume_count:number;build_cache_count:number};
+export type DockerDetails = {id:string;state:string;created_at:string|null;started_at:string|null};
 export type DockerActionRequest = {operation:'start'|'stop'|'restart';id:string;expected_name:string;expected_image:string;expected_created:string;confirmation:string};
 
 export function filterContainers(containers:Container[],query:string,state:string):Container[] {
@@ -21,7 +22,17 @@ export function sortContainers(containers:Container[], sort:ContainerSort):Conta
   });
 }
 
-export default function DockerPanel({snapshot,allowedIDs=[],onAction,onStats,onLogs,onStorage}:{snapshot:DockerSnapshot;allowedIDs?:string[];onAction?:(request:DockerActionRequest)=>Promise<void>;onStats?:(id:string)=>Promise<DockerStats>;onLogs?:(id:string)=>Promise<DockerLogs>;onStorage?:()=>Promise<DockerStorage>}) {
+function formatTimestamp(value:string|null):string {
+  if (!value) return 'Unavailable';
+  const parsed=Date.parse(value);
+  return Number.isFinite(parsed)&&parsed>0?new Date(parsed).toLocaleString():'Unavailable';
+}
+
+function StartedAtCell({item,details,onRead,busy}:{item:Container;details:DockerDetails|null;onRead?:(id:string)=>void;busy:boolean}) {
+  return <td>{details?.id===item.id ? formatTimestamp(details.started_at) : onRead ? <button className="button secondary" aria-label={`View start time for ${item.name}`} disabled={busy} onClick={()=>onRead(item.id)}>View time</button> : 'Unavailable'}</td>;
+}
+
+export default function DockerPanel({snapshot,allowedIDs=[],onAction,onStats,onLogs,onStorage,onDetails}:{snapshot:DockerSnapshot;allowedIDs?:string[];onAction?:(request:DockerActionRequest)=>Promise<void>;onStats?:(id:string)=>Promise<DockerStats>;onLogs?:(id:string)=>Promise<DockerLogs>;onStorage?:()=>Promise<DockerStorage>;onDetails?:(id:string)=>Promise<DockerDetails>}) {
   const [query,setQuery]=useState('');
   const [state,setState]=useState('all');
   const [sort,setSort]=useState<ContainerSort>('name');
@@ -41,6 +52,9 @@ export default function DockerPanel({snapshot,allowedIDs=[],onAction,onStats,onL
   const [storage,setStorage]=useState<DockerStorage|null>(null);
   const [storageError,setStorageError]=useState('');
   const [storageBusy,setStorageBusy]=useState(false);
+  const [details,setDetails]=useState<{at:string;value:DockerDetails}|null>(null);
+  const [detailsBusyID,setDetailsBusyID]=useState('');
+  const [detailsError,setDetailsError]=useState('');
   const visible=useMemo(()=>sortContainers(filterContainers(snapshot.containers,query,state),sort),[snapshot.containers,query,state,sort]);
   const choose=(container:Container,operation:DockerActionRequest['operation'])=>{setSelected({container,operation});setConfirmation('');setActionError('');};
   const readStats=async(id:string)=>{
@@ -64,12 +78,19 @@ export default function DockerPanel({snapshot,allowedIDs=[],onAction,onStats,onL
     catch {setStorageError('Docker storage usage is unavailable.');}
     finally {setStorageBusy(false);}
   };
+  const readDetails=async(id:string)=>{
+    if(!onDetails) return;
+    setDetailsBusyID(id);setDetailsError('');
+    try {setDetails({at:snapshot.timestamp,value:await onDetails(id)});}
+    catch {setDetailsError('Container start time is unavailable.');}
+    finally {setDetailsBusyID('');}
+  };
   const run=async()=>{
     if(!selected || !onAction) return;
     const {container,operation}=selected;
     if(confirmation!==`${operation.toUpperCase()} ${container.id}`) return;
     setBusy(true);setActionError('');setActionMessage('');
-    try {await onAction({operation,id:container.id,expected_name:container.name,expected_image:container.image,expected_created:container.created_at,confirmation});setSelected(null);setConfirmation('');setActionMessage(`${operation} requested for ${container.name}.`);}
+    try {await onAction({operation,id:container.id,expected_name:container.name,expected_image:container.image,expected_created:container.created_at,confirmation});setDetails(null);setSelected(null);setConfirmation('');setActionMessage(`${operation} requested for ${container.name}.`);}
     catch {setActionError('Docker action was denied or the container changed.');}
     finally {setBusy(false);}
   };
@@ -77,7 +98,8 @@ export default function DockerPanel({snapshot,allowedIDs=[],onAction,onStats,onL
   return <><section className="panel"><div className="panel-heading"><div><h2>Containers</h2><p>{snapshot.running} running · {snapshot.containers.length} total</p></div><span className="count">{visible.length} shown</span></div>
     <div className="filters"><label>Search containers<input type="search" value={query} onChange={(event)=>setQuery(event.target.value)} placeholder="Name, image, project, ID" /></label><label>State<select value={state} onChange={(event)=>setState(event.target.value)}><option value="all">All states</option><option value="running">Running</option><option value="exited">Exited</option><option value="created">Created</option></select></label><label>Sort containers<select value={sort} onChange={(event)=>setSort(event.target.value as ContainerSort)}><option value="name">Name</option><option value="state">State</option><option value="created">Newest created</option></select></label></div>
     {actionError && <p role="alert" className="error">{actionError}</p>}{actionMessage && <p role="status">{actionMessage}</p>}
-    {visible.length===0?<p className="empty">No containers match these filters.</p>:<div className="table-wrap" tabIndex={0}><table><thead><tr><th>Name / ID</th><th>Image</th><th>State</th><th>Health</th><th>Compose project</th><th>Published ports</th>{onStats && <th>Resources</th>}{onAction && <th>Action</th>}</tr></thead><tbody>{visible.map((item)=><tr key={item.id}><td><strong>{item.name||'Unnamed'}</strong><small className="subtle mono">{item.id.slice(0,12)}</small></td><td>{item.image}</td><td><span className={`badge ${item.state==='running'?'safe':''}`}>{item.state}</span></td><td>{item.health??'Unavailable'}</td><td>{item.compose_project||'—'}</td><td>{item.ports.filter((port)=>port.host_port>0).map((port,index)=><div key={index} className="mono">{port.host_ip||'*'}:{port.host_port} → {port.container_port}/{port.protocol}</div>)}</td>{onStats && <td>{item.state==='running'?<button className="button secondary" aria-label={`View stats for ${item.name}`} disabled={statsBusy} onClick={()=>void readStats(item.id)}>View stats</button>:<span className="subtle">Unavailable</span>}</td>}{onAction && <td>{allowedIDs.includes(item.id) ? item.state==='running' ? <div className="filters"><button className="button secondary" aria-label={`Stop ${item.name}`} onClick={()=>choose(item,'stop')}>Stop</button><button className="button secondary" aria-label={`Restart ${item.name}`} onClick={()=>choose(item,'restart')}>Restart</button></div> : <button className="button secondary" aria-label={`Start ${item.name}`} onClick={()=>choose(item,'start')}>Start</button> : <span className="subtle">Unavailable</span>}</td>}</tr>)}</tbody></table></div>}
+    {visible.length===0?<p className="empty">No containers match these filters.</p>:<div className="table-wrap" tabIndex={0}><table><thead><tr><th>Name / ID</th><th>Image</th><th>State</th><th>Created</th><th>Last started</th><th>Health</th><th>Compose project</th><th>Published ports</th>{onStats && <th>Resources</th>}{onAction && <th>Action</th>}</tr></thead><tbody>{visible.map((item)=><tr key={item.id}><td><strong>{item.name||'Unnamed'}</strong><small className="subtle mono">{item.id.slice(0,12)}</small></td><td>{item.image}</td><td><span className={`badge ${item.state==='running'?'safe':''}`}>{item.state}</span></td><td>{formatTimestamp(item.created_at)}</td><StartedAtCell item={item} details={details?.at===snapshot.timestamp?details.value:null} onRead={onDetails?readDetails:undefined} busy={detailsBusyID===item.id} /><td>{item.health??'Unavailable'}</td><td>{item.compose_project||'—'}</td><td>{item.ports.filter((port)=>port.host_port>0).map((port,index)=><div key={index} className="mono">{port.host_ip||'*'}:{port.host_port} → {port.container_port}/{port.protocol}</div>)}</td>{onStats && <td>{item.state==='running'?<button className="button secondary" aria-label={`View stats for ${item.name}`} disabled={statsBusy} onClick={()=>void readStats(item.id)}>View stats</button>:<span className="subtle">Unavailable</span>}</td>}{onAction && <td>{allowedIDs.includes(item.id) ? item.state==='running' ? <div className="filters"><button className="button secondary" aria-label={`Stop ${item.name}`} onClick={()=>choose(item,'stop')}>Stop</button><button className="button secondary" aria-label={`Restart ${item.name}`} onClick={()=>choose(item,'restart')}>Restart</button></div> : <button className="button secondary" aria-label={`Start ${item.name}`} onClick={()=>choose(item,'start')}>Start</button> : <span className="subtle">Unavailable</span>}</td>}</tr>)}</tbody></table></div>}
+    {detailsError && <p role="alert" className="error">{detailsError}</p>}
     {onLogs && visible.length>0 && <div className="filters">{visible.map((item)=><button key={item.id} className="button secondary" aria-label={`View logs for ${item.name}`} disabled={logsBusy} onClick={()=>void readLogs(item.id)}>Logs: {item.name}</button>)}</div>}
     {statsBusy && <p role="status">Loading container stats…</p>}{statsError && <p role="alert" className="error">{statsError}</p>}{stats && <div className="panel"><h3>Container resources</h3><p className="mono">{stats.id.slice(0,12)}</p><p><span>{stats.cpu_percent===null?'CPU unavailable':`${stats.cpu_percent}% CPU`}</span> · <span>{stats.memory_percent===null?'Memory percentage unavailable':`${stats.memory_percent}% memory`}</span></p><p>{stats.memory_used_bytes.toLocaleString()} / {stats.memory_limit_bytes.toLocaleString()} bytes</p></div>}
     {logsBusy && <p role="status">Loading container logs…</p>}{logsError && <p role="alert" className="error">{logsError}</p>}{logs && <div className="panel"><div className="panel-heading"><div><h3>Recent container logs</h3><p className="mono">{logs.id.slice(0,12)} · last 200 lines, capped at 64 KiB</p></div><button className="button secondary" aria-label="Hide container logs" onClick={()=>setLogs(null)}>Hide</button></div><p className="subtle">Logs can contain sensitive information.</p>{logs.truncated && <p role="status">Output truncated.</p>}<pre className="mono">{logs.text || 'No recent logs.'}</pre></div>}

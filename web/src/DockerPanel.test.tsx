@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, expect, it } from 'vitest';
 import DockerPanel, { filterContainers, sortContainers, type DockerSnapshot } from './DockerPanel';
@@ -38,4 +38,19 @@ it('shows actual Docker inventory and denial state', () => {
   expect(html).toContain('bridge');
   expect(html).toContain('data');
   expect(renderToStaticMarkup(<DockerPanel snapshot={{...snapshot,status:'permission_denied',containers:[]}}/>)).toContain('Permission denied');
+});
+
+it('displays creation time and distinguishes missing timestamps', () => {
+  render(<DockerPanel snapshot={snapshot}/>);
+  expect(screen.getByRole('columnheader', {name:'Created'})).toBeTruthy();
+  expect(screen.getByRole('row', {name:/web/}).textContent).toContain(new Date('2026-12-24T00:00:00Z').toLocaleString());
+  expect(screen.getByRole('row', {name:/db/}).textContent).toContain('Unavailable');
+});
+
+it('loads the last start time only when requested', async () => {
+  const readDetails = async (id:string) => ({id, state:'running', created_at:'2026-12-24T00:00:00Z', started_at:'2026-12-24T00:01:00Z'});
+  render(<DockerPanel snapshot={snapshot} onDetails={readDetails}/>);
+  expect(screen.getByRole('button',{name:'View start time for web'})).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'View start time for web'}));
+  await waitFor(()=>expect(screen.getByRole('row',{name:/web/}).textContent).toContain(new Date('2026-12-24T00:01:00Z').toLocaleString()));
 });

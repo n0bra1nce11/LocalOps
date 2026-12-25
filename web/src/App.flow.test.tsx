@@ -118,6 +118,23 @@ it('requests container stats only after the user opens them',async()=>{
   await waitFor(()=>expect(statsCalls).toBe(1));
 });
 
+it('requests Docker start time only after explicit selection',async()=>{
+  const id='0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+  let detailCalls=0;
+  vi.stubGlobal('fetch',vi.fn(async(input:string)=>{
+    if(input.endsWith('/session'))return new Response(JSON.stringify({csrf:'test-csrf'}),{status:200});
+    if(input.endsWith('/docker/details?id='+id)){detailCalls++;return new Response(JSON.stringify({id,state:'running',created_at:'2026-12-24T00:00:00Z',started_at:'2026-12-24T00:01:00Z'}),{status:200});}
+    if(input.endsWith('/docker'))return new Response(JSON.stringify({timestamp:'2026-12-24T00:00:00Z',status:'available',running:1,containers:[{id,name:'web',image:'web:latest',created_at:'2026-12-24T00:00:00Z',state:'running',health:null,compose_project:'',ports:[]}],networks_status:'available',networks:[],volumes_status:'available',volumes:[]}),{status:200});
+    return new Response('',{status:503});
+  }));
+  render(<App/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Docker'}));
+  expect(detailCalls).toBe(0);
+  fireEvent.click(await screen.findByRole('button',{name:'View start time for web'}));
+  await waitFor(()=>expect(detailCalls).toBe(1));
+  expect(screen.getByRole('row',{name:/web/}).textContent).toContain(new Date('2026-12-24T00:01:00Z').toLocaleString());
+});
+
 it('submits a confirmed service action with session CSRF',async()=>{
   let called=false;
   vi.stubGlobal('fetch',vi.fn(async(input:string,init?:RequestInit)=>{

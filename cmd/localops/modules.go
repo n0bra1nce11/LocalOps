@@ -28,6 +28,7 @@ func applyDisabledModules(cfg config.Config, sources *httpapi.Sources) {
 	if moduleDisabled(cfg, "Docker") {
 		sources.Docker = nil
 		sources.DockerStats = nil
+		sources.DockerDetails = nil
 		sources.DockerLogs = nil
 		sources.DockerStorage = nil
 		sources.DockerAction = nil

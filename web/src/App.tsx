@@ -8,7 +8,7 @@ import OverviewStats from './OverviewStats';
 import NetworkPanel, { type NetworkInterface, type NetworkHistorySample } from './NetworkPanel';
 import ActivityPanel, { type AuditEvent } from './ActivityPanel';
 import ServicePanel, { type ServiceSnapshot, type ServiceActionRequest, type ServiceLogs } from './ServicePanel';
-import DockerPanel, { type DockerSnapshot, type DockerActionRequest, type DockerStats, type DockerLogs, type DockerStorage } from './DockerPanel';
+import DockerPanel, { type DockerSnapshot, type DockerActionRequest, type DockerStats, type DockerDetails, type DockerLogs, type DockerStorage } from './DockerPanel';
 import { dockerMappingsForSocket, localHTTPURL } from './portMappings';
 import SettingsPanel, { type SettingsValues, type SettingsView } from './SettingsPanel';
 
@@ -209,6 +209,7 @@ export default function App() {
     setDocker(updated);
   };
   const readDockerStats = (id:string):Promise<DockerStats> => readJSON<DockerStats>(`/api/v1/docker/stats?id=${encodeURIComponent(id)}`);
+  const readDockerDetails = (id:string):Promise<DockerDetails> => readJSON<DockerDetails>(`/api/v1/docker/details?id=${encodeURIComponent(id)}`);
   const readDockerLogs = (id:string):Promise<DockerLogs> => readJSON<DockerLogs>(`/api/v1/docker/logs?id=${encodeURIComponent(id)}`);
   const readDockerStorage = ():Promise<DockerStorage> => readJSON<DockerStorage>('/api/v1/docker/storage');
   const performServiceAction = async (request:ServiceActionRequest):Promise<void> => {
@@ -241,7 +242,7 @@ export default function App() {
         {page === 'Storage' && <>{storageError && <p role="alert" className="error">{storageError}</p>}<StoragePanel mounts={mounts} onScanHome={readHomeScan} /></>}
         {page === 'Network' && <>{networkError && <p role="alert" className="error">{networkError}</p>}<NetworkPanel interfaces={interfaces} onHistory={readNetworkHistory} /></>}
         {page === 'Services' && <>{servicesError && <p role="alert" className="error">{servicesError}</p>}{services ? <ServicePanel snapshot={services} allowedTargets={settings?.active_service_lifecycle_allowlist ?? []} onAction={settings?.active_service_lifecycle_allowlist?.length ? performServiceAction : undefined} onLogs={readServiceLogs} /> : <section className="panel empty">{servicesError || 'Loading services…'}</section>}</>}
-        {page === 'Docker' && <>{dockerError && <p role="alert" className="error">{dockerError}</p>}{docker ? <DockerPanel snapshot={docker} allowedIDs={settings?.active_docker_lifecycle_allowlist ?? []} onAction={settings?.active_docker_lifecycle_allowlist?.length ? performDockerAction : undefined} onStats={readDockerStats} onLogs={readDockerLogs} onStorage={readDockerStorage} /> : <section className="panel empty">{dockerError || 'Loading Docker…'}</section>}</>}
+        {page === 'Docker' && <>{dockerError && <p role="alert" className="error">{dockerError}</p>}{docker ? <DockerPanel snapshot={docker} allowedIDs={settings?.active_docker_lifecycle_allowlist ?? []} onAction={settings?.active_docker_lifecycle_allowlist?.length ? performDockerAction : undefined} onStats={readDockerStats} onDetails={readDockerDetails} onLogs={readDockerLogs} onStorage={readDockerStorage} /> : <section className="panel empty">{dockerError || 'Loading Docker…'}</section>}</>}
         {page === 'Activity' && <>{activityError && <p role="alert" className="error">{activityError}</p>}<ActivityPanel events={events} /></>}
         {page === 'Settings' && <><section className="panel"><h2>Appearance</h2><p>Theme is stored in this browser.</p><button className="button secondary" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>Use {theme === 'dark' ? 'light' : 'dark'} theme</button></section>{settings ? <SettingsPanel view={settings} onSave={saveSettings} /> : <section className="panel empty">{settingsError || 'Loading settings…'}</section>}</>}
         {unavailable && <section className="panel empty-state"><CircleHelp size={30} /><h2>{page} is unavailable</h2><p>This module is still under development. No simulated production data is shown.</p><button className="button secondary" onClick={() => setPage('Overview')}>Back to overview</button></section>}
