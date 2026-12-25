@@ -5,7 +5,9 @@ test('signs in, reads real local modules, and signs out', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'LocalOps' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Ports' })).toHaveCount(0);
   await page.getByLabel('Passphrase').fill('localops disposable browser test passphrase');
+  const streamResponse = page.waitForResponse((response) => response.url().endsWith('/api/v1/system/events'));
   await page.getByRole('button', { name: 'Sign in' }).click();
+  expect((await streamResponse).headers()['content-type']).toContain('text/event-stream');
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
   await expect(page.getByText('Live data', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: 'Storage', exact: true }).click();

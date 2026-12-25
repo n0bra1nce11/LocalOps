@@ -13,5 +13,6 @@ Assets: process and container metadata, local service state, metrics, settings, 
 | SQL injection or unbounded growth | parameterized statements, migrations, retention | database tests |
 | Sensitive data in logs/API | minimal inventory responses, no environment/token capture, authenticated and bounded on-demand container and service logs, no log text in audit, no-store header | disclosure and log API tests |
 | Optional integration hangs/crashes | deadlines, recoverable errors, bounded workers | timeout tests |
+| Long-lived stream outlives authorization or exhausts workers | session recheck per event, four-client limit, context cancellation and shutdown signal | SSE authentication, revocation and browser tests |
 
 This is an initial model, not a completed security review. Residual risks include other local users with browser-profile access, privileged Docker group membership, secrets printed into container or service logs, and Linux permission differences by distribution.

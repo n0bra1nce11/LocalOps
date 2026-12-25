@@ -1,12 +1,13 @@
 # API contract (planned; implemented routes marked)
 
-All API routes use `/api/v1`. A structured JSON error shape is planned; current errors are plain text. Sensitive endpoints require a session. Current logout requires origin and CSRF; future management writes also require operation-specific confirmation. No cross-origin access is intended.
+All API routes use `/api/v1`. A structured JSON error shape is planned; current errors are plain text. Sensitive endpoints require a session. State-changing routes require exact Origin and CSRF checks; management writes also require operation-specific confirmation. No cross-origin access is intended.
 
 | Route | Purpose | State |
 | --- | --- | --- |
 | `GET /api/v1/health` | minimal readiness `{"status":"ok"}`, no sensitive data | implemented |
 | `GET /api/v1/overview` | combined snapshot | planned |
 | `GET /api/v1/system` | procfs host snapshot; requires session cookie | implemented initial subset |
+| `GET /api/v1/system/events` | live system snapshots over SSE; requires session cookie | implemented |
 | `GET /api/v1/ports` | local procfs socket inventory; requires session cookie | implemented initial subset |
 | `GET /api/v1/processes` | read-only procfs process inventory; requires session cookie | implemented initial subset |
 | `POST /api/v1/processes/terminate` | narrowly controlled SIGTERM; requires configured allowlist, session, Origin, CSRF and exact target confirmation | implemented initial subset |
@@ -25,9 +26,10 @@ All API routes use `/api/v1`. A structured JSON error shape is planned; current 
 | `GET /api/v1/activity` | filtered local audit events; requires session cookie | implemented initial subset |
 | `GET/PUT /api/v1/settings` | effective and saved startup configuration; requires session, PUT also Origin and CSRF | implemented initial subset |
 | `GET /api/v1/history` | persisted resource samples; requires session cookie | implemented initial subset |
-| `GET /api/v1/events` | SSE snapshots | planned |
 
 Final response shapes and management routes will be documented when implemented and tested.
+
+The system SSE route sends `event: system` with the same JSON snapshot as `GET /api/v1/system`, or `event: unavailable` with an empty object when collection fails. It uses the configured collection interval, allows at most four concurrent clients, rechecks the session before each sample, and closes on request or server shutdown. It accepts no query parameters. The browser falls back to two-second polling when the stream fails. Streams use `Cache-Control: no-store`.
 
 `GET /` and `/assets/*` serve the compiled local dashboard from the Go executable. The static pages contain no sensitive data until authenticated API calls succeed.
 

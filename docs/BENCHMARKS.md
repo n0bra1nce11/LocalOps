@@ -15,3 +15,5 @@ Repeat these measurements on a quiet reference machine and under a connected das
 ## Browser load observation, 2026-12-25
 
 On the same Kali workstation, with Node 20.20.2, Go 1.26.12 and system Chromium 156.0.8078.129, Playwright opened a fresh browser context with an existing authenticated session and no shared HTTP cache. It timed from navigation to the embedded dashboard's first visible “Live data” status. Two local runs measured **147 ms and 150 ms**. This includes static asset retrieval, React startup and the first system API response, but excludes passphrase entry and authentication. These are workstation observations, not a repeatable guarantee or CI measurement. The built frontend was 586.62 kB minified JavaScript (158.72 kB gzip). The build still warns about a chunk over 500 kB.
+
+After SSE integration, two further cold authenticated renders measured **132 ms and 230 ms** with the same test method. The updated frontend was 586.98 kB minified JavaScript (158.85 kB gzip). Connected-client backend CPU/RSS and four-client load remain unmeasured.

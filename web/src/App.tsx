@@ -87,12 +87,15 @@ export default function App() {
   useEffect(() => {
     if (auth !== 'signed_in') return;
     let active = true;
+    const applySystem = (value: SystemSnapshot) => {
+      if (!active) return;
+      setSystem(value); setSystemError('');
+      setHistory((points) => [...points, { at: value.timestamp, cpu: value.cpu_percent, memoryBytes: value.memory_total_bytes - value.memory_available_bytes }].slice(-1000));
+    };
     const loadSystem = async () => {
       try {
         const value = await readJSON<SystemSnapshot>('/api/v1/system');
-        if (!active) return;
-        setSystem(value); setSystemError('');
-        setHistory((points) => [...points, { at: value.timestamp, cpu: value.cpu_percent, memoryBytes: value.memory_total_bytes - value.memory_available_bytes }].slice(-1000));
+        applySystem(value);
       } catch (error) { if (active) setSystemError(error instanceof Error && error.message === '401' ? 'Session expired. Sign in again.' : 'System data is unavailable.'); }
     };
     const loadPorts = async () => {
@@ -144,7 +147,14 @@ export default function App() {
       } catch { /* Live samples remain visible when history is unavailable. */ }
     };
     void loadSystem(); void loadPorts(); void loadProcesses(); void loadStorage(); void loadNetwork(); void loadActivity(); void loadServices(); void loadDocker(); void loadSettings(); void loadHistory();
-    const systemTimer = window.setInterval(() => { void loadSystem(); }, 2000);
+    let systemTimer: number | undefined;
+    let stream: EventSource | undefined;
+    if (typeof EventSource !== 'undefined') {
+      stream = new EventSource('/api/v1/system/events');
+      stream.addEventListener('system', (event) => { try { applySystem(JSON.parse((event as MessageEvent).data) as SystemSnapshot); } catch { setSystemError('Live system update was invalid.'); } });
+      stream.addEventListener('unavailable', () => setSystemError('System data is unavailable.'));
+      stream.onerror = () => { stream?.close(); if (systemTimer === undefined) systemTimer = window.setInterval(() => { void loadSystem(); }, 2000); };
+    } else systemTimer = window.setInterval(() => { void loadSystem(); }, 2000);
     const portsTimer = window.setInterval(() => { void loadPorts(); }, 5000);
     const processTimer = window.setInterval(() => { void loadProcesses(); }, 5000);
     const storageTimer = window.setInterval(() => { void loadStorage(); }, 30000);
@@ -152,7 +162,7 @@ export default function App() {
     const activityTimer = window.setInterval(() => { void loadActivity(); }, 30000);
     const servicesTimer = window.setInterval(() => { void loadServices(); }, 30000);
     const dockerTimer = window.setInterval(() => { void loadDocker(); }, 30000);
-    return () => { active = false; window.clearInterval(systemTimer); window.clearInterval(portsTimer); window.clearInterval(processTimer); window.clearInterval(storageTimer); window.clearInterval(networkTimer); window.clearInterval(activityTimer); window.clearInterval(servicesTimer); window.clearInterval(dockerTimer); };
+    return () => { active = false; stream?.close(); if (systemTimer !== undefined) window.clearInterval(systemTimer); window.clearInterval(portsTimer); window.clearInterval(processTimer); window.clearInterval(storageTimer); window.clearInterval(networkTimer); window.clearInterval(activityTimer); window.clearInterval(servicesTimer); window.clearInterval(dockerTimer); };
   }, [auth]);
 
   const signIn = async (event: React.FormEvent) => {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -51,27 +52,29 @@ type DockerAction func(context.Context, management.DockerRequest) error
 type ServiceAction func(context.Context, management.ServiceRequest) error
 
 type Sources struct {
-	System           SystemCollector
-	Ports            PortCollector
-	Processes        ProcessCollector
-	Storage          StorageCollector
-	HomeScan         HomeScanCollector
-	Network          NetworkCollector
-	History          HistoryReader
-	NetworkHistory   NetworkHistoryReader
-	Activity         ActivityReader
-	Services         ServiceCollector
-	ServiceLogs      ServiceLogsCollector
-	Docker           DockerCollector
-	DockerStats      DockerStatsCollector
-	DockerLogs       DockerLogsCollector
-	DockerStorage    DockerStorageCollector
-	Audit            AuditWriter
-	SettingsRead     SettingsReader
-	SettingsWrite    SettingsWriter
-	TerminateProcess ProcessTerminator
-	DockerAction     DockerAction
-	ServiceAction    ServiceAction
+	System               SystemCollector
+	SystemStreamInterval time.Duration
+	StreamShutdown       <-chan struct{}
+	Ports                PortCollector
+	Processes            ProcessCollector
+	Storage              StorageCollector
+	HomeScan             HomeScanCollector
+	Network              NetworkCollector
+	History              HistoryReader
+	NetworkHistory       NetworkHistoryReader
+	Activity             ActivityReader
+	Services             ServiceCollector
+	ServiceLogs          ServiceLogsCollector
+	Docker               DockerCollector
+	DockerStats          DockerStatsCollector
+	DockerLogs           DockerLogsCollector
+	DockerStorage        DockerStorageCollector
+	Audit                AuditWriter
+	SettingsRead         SettingsReader
+	SettingsWrite        SettingsWriter
+	TerminateProcess     ProcessTerminator
+	DockerAction         DockerAction
+	ServiceAction        ServiceAction
 }
 
 // New exposes only non-sensitive endpoints until session authentication is ready.
@@ -782,6 +785,88 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 			})
 		}
 		if sources.System != nil {
+			streamSlots := make(chan struct{}, 4)
+			mux.HandleFunc("/api/v1/system/events", func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet {
+					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					return
+				}
+				cookie, err := r.Cookie("localops_session")
+				if err != nil {
+					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				if _, ok := manager.Session(cookie.Value); !ok {
+					http.Error(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				if r.URL.RawQuery != "" {
+					http.Error(w, "query not allowed", http.StatusBadRequest)
+					return
+				}
+				flusher, ok := w.(http.Flusher)
+				if !ok {
+					http.Error(w, "stream unavailable", http.StatusServiceUnavailable)
+					return
+				}
+				select {
+				case streamSlots <- struct{}{}:
+					defer func() { <-streamSlots }()
+				default:
+					http.Error(w, "too many streams", http.StatusTooManyRequests)
+					return
+				}
+				interval := sources.SystemStreamInterval
+				if interval <= 0 {
+					interval = 2 * time.Second
+				}
+				w.Header().Set("Content-Type", "text/event-stream")
+				w.Header().Set("Cache-Control", "no-store")
+				w.Header().Set("X-Accel-Buffering", "no")
+				writeSample := func() bool {
+					if _, ok := manager.Session(cookie.Value); !ok {
+						return false
+					}
+					ctx, cancel := context.WithTimeout(r.Context(), interval)
+					defer cancel()
+					snapshot, err := sources.System.Snapshot(ctx)
+					if _, ok := manager.Session(cookie.Value); !ok {
+						return false
+					}
+					if err != nil {
+						_, err = io.WriteString(w, "event: unavailable\ndata: {}\n\n")
+					} else {
+						payload, marshalErr := json.Marshal(snapshot)
+						if marshalErr != nil {
+							_, err = io.WriteString(w, "event: unavailable\ndata: {}\n\n")
+						} else {
+							_, err = fmt.Fprintf(w, "event: system\ndata: %s\n\n", payload)
+						}
+					}
+					if err != nil {
+						return false
+					}
+					flusher.Flush()
+					return true
+				}
+				if !writeSample() {
+					return
+				}
+				ticker := time.NewTicker(interval)
+				defer ticker.Stop()
+				for {
+					select {
+					case <-r.Context().Done():
+						return
+					case <-sources.StreamShutdown:
+						return
+					case <-ticker.C:
+						if !writeSample() {
+							return
+						}
+					}
+				}
+			})
 			mux.HandleFunc("/api/v1/system", func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet {
 					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -931,3 +1016,8 @@ func (w *statusWriter) Write(data []byte) (int, error) {
 	return w.ResponseWriter.Write(data)
 }
 func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+func (w *statusWriter) Flush() {
+	if flusher, ok := w.ResponseWriter.(http.Flusher); ok {
+		flusher.Flush()
+	}
+}
