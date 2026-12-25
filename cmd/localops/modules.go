@@ -40,6 +40,7 @@ func applyDisabledModules(cfg config.Config, sources *httpapi.Sources) {
 	}
 	if moduleDisabled(cfg, "Storage") {
 		sources.Storage = nil
+		sources.Partitions = nil
 		sources.HomeScan = nil
 	}
 	if moduleDisabled(cfg, "Network") {

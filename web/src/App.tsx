@@ -4,6 +4,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { filterSockets, formatBytes, Metric, SystemPanel, type Socket, type SystemSnapshot } from './components';
 import ProcessPanel, { type Process, type ProcessActionRequest } from './ProcessPanel';
 import StoragePanel, { type Mount, type HomeScan } from './StoragePanel';
+import { type Partition } from './PartitionPanel';
 import OverviewStats from './OverviewStats';
 import NetworkPanel, { type NetworkInterface, type NetworkHistorySample } from './NetworkPanel';
 import ActivityPanel, { type AuditEvent } from './ActivityPanel';
@@ -212,6 +213,7 @@ export default function App() {
   const readDockerDetails = (id:string):Promise<DockerDetails> => readJSON<DockerDetails>(`/api/v1/docker/details?id=${encodeURIComponent(id)}`);
   const readDockerLogs = (id:string):Promise<DockerLogs> => readJSON<DockerLogs>(`/api/v1/docker/logs?id=${encodeURIComponent(id)}`);
   const readDockerStorage = ():Promise<DockerStorage> => readJSON<DockerStorage>('/api/v1/docker/storage');
+  const readPartitions = ():Promise<Partition[]> => readJSON<Partition[]>('/api/v1/storage/partitions');
   const performServiceAction = async (request:ServiceActionRequest):Promise<void> => {
     const response=await fetch('/api/v1/services/action',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(request)});
     if(!response.ok) throw new Error(`Service action denied: ${response.status}`);
@@ -239,7 +241,7 @@ export default function App() {
         {page === 'System' && (system ? <><SystemPanel snapshot={system} showCores /><HistoryChart points={history} memoryTotalBytes={system.memory_total_bytes} /></> : <div className="panel empty">{systemError || 'Loading system metrics…'}</div>)}
         {page === 'Ports' && <>{portsError && <p role="alert" className="error">{portsError}</p>}<PortsPanel sockets={sockets} docker={docker} /></>}
         {page === 'Processes' && <>{processError && <p role="alert" className="error">{processError}</p>}<ProcessPanel processes={processes} allowedNames={settings?.active_process_termination_allowlist ?? []} onTerminate={settings?.active_process_termination_allowlist?.length ? terminateProcess : undefined} /></>}
-        {page === 'Storage' && <>{storageError && <p role="alert" className="error">{storageError}</p>}<StoragePanel mounts={mounts} onScanHome={readHomeScan} /></>}
+        {page === 'Storage' && <>{storageError && <p role="alert" className="error">{storageError}</p>}<StoragePanel mounts={mounts} onScanHome={readHomeScan} onLoadPartitions={readPartitions} /></>}
         {page === 'Network' && <>{networkError && <p role="alert" className="error">{networkError}</p>}<NetworkPanel interfaces={interfaces} onHistory={readNetworkHistory} /></>}
         {page === 'Services' && <>{servicesError && <p role="alert" className="error">{servicesError}</p>}{services ? <ServicePanel snapshot={services} allowedTargets={settings?.active_service_lifecycle_allowlist ?? []} onAction={settings?.active_service_lifecycle_allowlist?.length ? performServiceAction : undefined} onLogs={readServiceLogs} /> : <section className="panel empty">{servicesError || 'Loading services…'}</section>}</>}
         {page === 'Docker' && <>{dockerError && <p role="alert" className="error">{dockerError}</p>}{docker ? <DockerPanel snapshot={docker} allowedIDs={settings?.active_docker_lifecycle_allowlist ?? []} onAction={settings?.active_docker_lifecycle_allowlist?.length ? performDockerAction : undefined} onStats={readDockerStats} onDetails={readDockerDetails} onLogs={readDockerLogs} onStorage={readDockerStorage} /> : <section className="panel empty">{dockerError || 'Loading Docker…'}</section>}</>}

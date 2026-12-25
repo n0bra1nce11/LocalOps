@@ -270,6 +270,22 @@ it('shows authenticated mount usage on the Storage page', async () => {
   expect(screen.queryByText('Storage is unavailable')).toBeNull();
 });
 
+it('loads unmounted partitions only on request', async () => {
+  let calls=0;
+  vi.stubGlobal('fetch', vi.fn(async (input:string) => {
+    if (input.endsWith('/session')) return new Response(JSON.stringify({csrf:'test-csrf'}),{status:200});
+    if (input.endsWith('/storage/partitions')) {calls++; return new Response(JSON.stringify([{name:'sda1',device:'/dev/sda1',number:1,major_minor:'8:1',size_bytes:0}]),{status:200});}
+    if (input.endsWith('/storage')) return new Response('[]',{status:200});
+    return new Response('',{status:503});
+  }));
+  render(<App/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Storage'}));
+  expect(calls).toBe(0);
+  fireEvent.click(await screen.findByRole('button',{name:'Load partition inventory'}));
+  await waitFor(()=>expect(calls).toBe(1));
+  expect(screen.getByText('/dev/sda1')).toBeTruthy();
+});
+
 it('shows authenticated local interface counters on the Network page', async () => {
   vi.stubGlobal('fetch', vi.fn(async (input: string) => {
     if (input.endsWith('/session')) return new Response(JSON.stringify({ csrf: 'test-csrf' }), { status: 200 });

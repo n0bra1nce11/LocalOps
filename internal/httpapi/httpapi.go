@@ -33,6 +33,7 @@ type SystemCollector interface {
 type PortCollector func(context.Context) ([]ports.Socket, error)
 type ProcessCollector func(context.Context) ([]processes.Process, error)
 type StorageCollector func(context.Context) ([]storage.Mount, error)
+type PartitionCollector func(context.Context) ([]storage.Partition, error)
 type HomeScanCollector func(context.Context) (storage.ScanResult, error)
 type NetworkCollector func(context.Context) ([]network.Interface, error)
 type HistoryReader func(context.Context, time.Time, int) ([]store.MetricSample, error)
@@ -59,6 +60,7 @@ type Sources struct {
 	Ports                PortCollector
 	Processes            ProcessCollector
 	Storage              StorageCollector
+	Partitions           PartitionCollector
 	HomeScan             HomeScanCollector
 	Network              NetworkCollector
 	History              HistoryReader
@@ -783,6 +785,37 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 				if err != nil {
 					readErrors.Record(r.Context(), "network")
 					writeError(w, "network unavailable", http.StatusServiceUnavailable)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(items)
+			})
+		}
+		if sources.Partitions != nil {
+			mux.HandleFunc("/api/v1/storage/partitions", func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet {
+					writeError(w, "method not allowed", http.StatusMethodNotAllowed)
+					return
+				}
+				cookie, err := r.Cookie("localops_session")
+				if err != nil {
+					writeError(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				if _, ok := manager.Session(cookie.Value); !ok {
+					writeError(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				if r.URL.RawQuery != "" {
+					writeError(w, "query not allowed", http.StatusBadRequest)
+					return
+				}
+				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+				defer cancel()
+				items, err := sources.Partitions(ctx)
+				if err != nil {
+					readErrors.Record(r.Context(), "storage")
+					writeError(w, "partitions unavailable", http.StatusServiceUnavailable)
 					return
 				}
 				w.Header().Set("Content-Type", "application/json")

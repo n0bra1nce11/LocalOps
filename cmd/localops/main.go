@@ -175,7 +175,9 @@ func main() {
 		return items, err
 	}
 	streamShutdown := make(chan struct{})
-	sources := httpapi.Sources{System: systemCollector, SystemStreamInterval: cfg.CollectionInterval, StreamShutdown: streamShutdown, Services: serviceRead, ServiceLogs: serviceLogsReader.Read, Docker: dockerRead, DockerStats: dockerStatsCollector.Read, DockerDetails: dockerDetailsReader.Read, DockerLogs: dockerLogsReader.Read, DockerStorage: dockerDiskUsage.Read, Audit: dataStore.RecordEvent, SettingsRead: settingsRead, SettingsWrite: settingsWrite, TerminateProcess: processTerminator, DockerAction: dockerAction, ServiceAction: serviceAction, Ports: portRead, Processes: processRead, Network: networkRead, NetworkHistory: dataStore.NetworkHistory, Storage: storageRead, HomeScan: homeScan, History: dataStore.History, Activity: dataStore.Events}
+	sources := httpapi.Sources{System: systemCollector, SystemStreamInterval: cfg.CollectionInterval, StreamShutdown: streamShutdown, Services: serviceRead, ServiceLogs: serviceLogsReader.Read, Docker: dockerRead, DockerStats: dockerStatsCollector.Read, DockerDetails: dockerDetailsReader.Read, DockerLogs: dockerLogsReader.Read, DockerStorage: dockerDiskUsage.Read, Audit: dataStore.RecordEvent, SettingsRead: settingsRead, SettingsWrite: settingsWrite, TerminateProcess: processTerminator, DockerAction: dockerAction, ServiceAction: serviceAction, Ports: portRead, Processes: processRead, Network: networkRead, NetworkHistory: dataStore.NetworkHistory, Storage: storageRead, Partitions: func(ctx context.Context) ([]storage.Partition, error) {
+		return storage.CollectPartitions(ctx, "/sys/class/block")
+	}, HomeScan: homeScan, History: dataStore.History, Activity: dataStore.Events}
 	applyDisabledModules(cfg, &sources)
 	server := &http.Server{Handler: httpapi.NewWithAuth(cfg.Listen, auth.NewManager(credential), sources), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
