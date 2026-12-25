@@ -10,8 +10,55 @@ import (
 	"time"
 
 	"localops/internal/auth"
+	"localops/internal/store"
 	"localops/internal/system"
 )
+
+func TestSystemStreamReadErrorsAreCoalesced(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "credential.json")
+	if err := auth.Create(path, "correct horse battery staple"); err != nil {
+		t.Fatal(err)
+	}
+	cred, err := auth.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager := auth.NewManager(cred)
+	token, _, ok := manager.Login("correct horse battery staple")
+	if !ok {
+		t.Fatal("login denied")
+	}
+	events := make(chan store.Event, 4)
+	h := NewWithAuth("127.0.0.1:9876", manager, Sources{
+		System: failingSystemCollector{}, SystemStreamInterval: 10 * time.Millisecond,
+		Audit: func(_ context.Context, event store.Event) error { events <- event; return nil },
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	r := httptest.NewRequest("GET", "http://127.0.0.1:9876/api/v1/system/events", nil).WithContext(ctx)
+	r.AddCookie(&http.Cookie{Name: "localops_session", Value: token})
+	w := httptest.NewRecorder()
+	done := make(chan struct{})
+	go func() { h.ServeHTTP(w, r); close(done) }()
+	select {
+	case event := <-events:
+		if event.Type != "read_error" || event.Module != "system" || event.Outcome != "failed" || event.Target != "" {
+			t.Fatalf("unexpected stream audit: %+v", event)
+		}
+	case <-time.After(time.Second):
+		cancel()
+		t.Fatal("stream error was not audited")
+	}
+	time.Sleep(35 * time.Millisecond)
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("stream did not stop after cancellation")
+	}
+	if len(events) != 0 || !strings.Contains(w.Body.String(), "event: unavailable") {
+		t.Fatalf("stream errors not coalesced or unavailable event missing: events=%d body=%q", len(events), w.Body.String())
+	}
+}
 
 type streamSampler struct{}
 

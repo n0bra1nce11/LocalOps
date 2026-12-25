@@ -566,6 +566,9 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 					view, err = sources.SettingsRead(ctx)
 				}
 				if err != nil {
+					if r.Method == http.MethodGet {
+						readErrors.Record(r.Context(), "settings")
+					}
 					writeError(w, "settings unavailable", http.StatusServiceUnavailable)
 					return
 				}
@@ -661,6 +664,7 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 				defer cancel()
 				items, err := sources.History(ctx, since, limit)
 				if err != nil {
+					readErrors.Record(r.Context(), "history")
 					writeError(w, "history unavailable", http.StatusServiceUnavailable)
 					return
 				}
@@ -711,6 +715,7 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 				defer cancel()
 				items, err := sources.Activity(ctx, module, limit)
 				if err != nil {
+					readErrors.Record(r.Context(), "activity")
 					writeError(w, "activity unavailable", http.StatusServiceUnavailable)
 					return
 				}
@@ -737,6 +742,7 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 				defer cancel()
 				items, err := sources.Network(ctx)
 				if err != nil {
+					readErrors.Record(r.Context(), "network")
 					writeError(w, "network unavailable", http.StatusServiceUnavailable)
 					return
 				}
@@ -763,6 +769,7 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 				defer cancel()
 				mounts, err := sources.Storage(ctx)
 				if err != nil {
+					readErrors.Record(r.Context(), "storage")
 					writeError(w, "storage unavailable", http.StatusServiceUnavailable)
 					return
 				}
@@ -789,6 +796,7 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 				defer cancel()
 				items, err := sources.Processes(ctx)
 				if err != nil {
+					readErrors.Record(r.Context(), "processes")
 					writeError(w, "processes unavailable", http.StatusServiceUnavailable)
 					return
 				}
@@ -815,6 +823,7 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 				defer cancel()
 				sockets, err := sources.Ports(ctx)
 				if err != nil {
+					readErrors.Record(r.Context(), "ports")
 					writeError(w, "ports unavailable", http.StatusServiceUnavailable)
 					return
 				}
@@ -872,6 +881,7 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 						return false
 					}
 					if err != nil {
+						readErrors.Record(r.Context(), "system")
 						_, err = io.WriteString(w, "event: unavailable\ndata: {}\n\n")
 					} else {
 						payload, marshalErr := json.Marshal(snapshot)
@@ -923,6 +933,7 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 				defer cancel()
 				snapshot, err := sources.System.Snapshot(ctx)
 				if err != nil {
+					readErrors.Record(r.Context(), "system")
 					writeError(w, "system metrics unavailable", http.StatusServiceUnavailable)
 					return
 				}
