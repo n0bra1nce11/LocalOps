@@ -110,6 +110,11 @@ func TestSnapshotOptionalSysfsHardware(t *testing.T) {
 	writeFixture(t, sys, "class/power_supply/BAT0/status", "Charging\n")
 	writeFixture(t, sys, "class/drm/card0/device/vendor", "0x10de\n")
 	writeFixture(t, sys, "class/drm/card0/device/device", "0x1f06\n")
+	writeFixture(t, sys, "class/drm/card1/device/vendor", "0x1002\n")
+	writeFixture(t, sys, "class/drm/card1/device/device", "0x744c\n")
+	writeFixture(t, sys, "class/drm/card1/device/gpu_busy_percent", "0\n")
+	writeFixture(t, sys, "class/drm/card1/device/mem_info_vram_total", "8589934592\n")
+	writeFixture(t, sys, "class/drm/card1/device/mem_info_vram_used", "1073741824\n")
 	s, err := New(proc, etc).Snapshot(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -120,7 +125,26 @@ func TestSnapshotOptionalSysfsHardware(t *testing.T) {
 	if len(s.Batteries) != 1 || s.Batteries[0].Percent != 76 || s.Batteries[0].Status != "Charging" {
 		t.Fatalf("batteries = %+v", s.Batteries)
 	}
-	if len(s.GPUs) != 1 || s.GPUs[0].VendorID != "0x10de" || s.GPUs[0].DeviceID != "0x1f06" {
+	if len(s.GPUs) != 2 || s.GPUs[0].VendorID != "0x10de" || s.GPUs[0].DeviceID != "0x1f06" {
 		t.Fatalf("GPUs = %+v", s.GPUs)
+	}
+	if s.GPUs[0].UtilizationPercent != nil || s.GPUs[0].MemoryTotalBytes != nil || s.GPUs[0].MemoryUsedBytes != nil {
+		t.Fatalf("unsupported NVIDIA fixture metrics should be unavailable: %+v", s.GPUs[0])
+	}
+	if s.GPUs[1].UtilizationPercent == nil || *s.GPUs[1].UtilizationPercent != 0 || s.GPUs[1].MemoryTotalBytes == nil || *s.GPUs[1].MemoryTotalBytes != 8589934592 || s.GPUs[1].MemoryUsedBytes == nil || *s.GPUs[1].MemoryUsedBytes != 1073741824 {
+		t.Fatalf("AMD fixture metrics = %+v", s.GPUs[1])
+	}
+}
+
+func TestGPURejectsInvalidOptionalCounters(t *testing.T) {
+	root := t.TempDir()
+	writeFixture(t, root, "card0/device/vendor", "0x1002\n")
+	writeFixture(t, root, "card0/device/device", "0x744c\n")
+	writeFixture(t, root, "card0/device/gpu_busy_percent", "101\n")
+	writeFixture(t, root, "card0/device/mem_info_vram_total", "100\n")
+	writeFixture(t, root, "card0/device/mem_info_vram_used", "101\n")
+	gpus := readGPUs(root)
+	if len(gpus) != 1 || gpus[0].UtilizationPercent != nil || gpus[0].MemoryTotalBytes == nil || gpus[0].MemoryUsedBytes != nil {
+		t.Fatalf("invalid optional counters accepted: %+v", gpus)
 	}
 }

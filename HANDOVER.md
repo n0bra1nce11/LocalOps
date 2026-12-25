@@ -1,5 +1,7 @@
 # Handover
 
+Latest GPU checkpoint (2026-12-25): System snapshots include nullable GPU utilization and VRAM total/used from supported local sysfs counters. The System page distinguishes a true 0% from unavailable values. Fixture and frontend tests cover valid, missing and invalid readings. Full Go/Vitest 53/53 suite, system race test, vet, embedded build and Playwright 5/5 passed; cold authenticated render was 119 ms. Drivers without these sysfs files remain unavailable. Continue V1 release and security gaps; do not claim completion. This supersedes prior next-task wording.
+
 Latest query-validation checkpoint (2026-12-25): six authenticated read endpoints now reject malformed query encoding. History and Activity also reject unknown/duplicate keys. Regression tests first failed and then passed; full Go/Vitest 52/52 suite, HTTP race suite and vet passed. Continue information-disclosure and release review; no host changes. This supersedes prior next-task wording.
 
 Latest audit-integrity checkpoint (2026-12-25): A cancellation regression test showed an action outcome could be lost if the HTTP client disconnected after an operation. Process, Docker and service outcome writes now use an independent two-second context. The test first failed and then passed; full Go/Vitest 52/52 suite, HTTP/management race suite and vet passed. Outcome writes can still fail on storage errors and log those failures. Continue authorization and disclosure review. This supersedes prior next-task wording.

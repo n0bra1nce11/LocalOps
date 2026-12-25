@@ -39,6 +39,18 @@ describe('system presentation', () => {
     expect(html).toContain('0%');
     expect(html).toContain('GPU information unavailable');
   });
+
+  it('distinguishes zero GPU utilization from unsupported readings', () => {
+    const html = renderToStaticMarkup(<SystemPanel snapshot={{ ...snapshot, gpus: [
+      { name: 'card0', vendor_id: '0x10de', device_id: '0x1f06', utilization_percent: null, memory_total_bytes: null, memory_used_bytes: null },
+      { name: 'card1', vendor_id: '0x1002', device_id: '0x744c', utilization_percent: 0, memory_total_bytes: 8589934592, memory_used_bytes: 1073741824 },
+    ] }} showCores />);
+    expect(html).toContain('card0');
+    expect(html).toContain('Utilization Unavailable');
+    expect(html).toContain('card1');
+    expect(html).toContain('Utilization 0%');
+    expect(html).toContain('1.0 GiB of 8.0 GiB VRAM');
+  });
 });
 
 describe('socket filtering', () => {

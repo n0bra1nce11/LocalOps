@@ -11,7 +11,7 @@ export type SystemSnapshot = {
   cores?: { index: number; percent: number | null }[];
   temperatures?: { label: string; celsius: number }[];
   batteries?: { name: string; percent: number; status: string }[];
-  gpus?: { name: string; vendor_id: string; device_id: string }[];
+  gpus?: { name: string; vendor_id: string; device_id: string; utilization_percent?: number | null; memory_total_bytes?: number | null; memory_used_bytes?: number | null }[];
   load_1: number;
   load_5: number;
   load_15: number;
@@ -82,6 +82,6 @@ export function SystemPanel({ snapshot, showCores = false }: { snapshot: SystemS
       </dl>
     </section>
     {showCores && <section className="panel"><div className="panel-heading"><div><h2>Per-core CPU</h2><p>Utilization since the previous sample.</p></div><span className="count">{snapshot.cores?.length ?? 0} cores</span></div>{snapshot.cores?.length ? <div className="core-grid">{snapshot.cores.map((core) => <div className="core-item" key={core.index}><span>Core {core.index}</span><strong>{formatPercent(core.percent)}</strong><span className="progress"><span style={{ width: `${Math.max(0, Math.min(100, core.percent ?? 0))}%` }} /></span></div>)}</div> : <p className="empty">Per-core readings are unavailable.</p>}</section>}
-    {showCores && <section className="panel"><h2>Hardware sensors</h2><dl className="detail-grid"><div><dt>Temperatures</dt><dd>{snapshot.temperatures?.length ? snapshot.temperatures.map((item) => <div key={item.label}>{item.label}: {item.celsius.toFixed(1)}°C</div>) : 'Temperature information unavailable'}</dd></div><div><dt>Batteries</dt><dd>{snapshot.batteries?.length ? snapshot.batteries.map((item) => <div key={item.name}>{item.name}: {item.percent}% · {item.status}</div>) : 'Battery information unavailable'}</dd></div><div><dt>GPUs</dt><dd>{snapshot.gpus?.length ? snapshot.gpus.map((item) => <div key={item.name}>{item.name}: {item.vendor_id} / {item.device_id}</div>) : 'GPU information unavailable'}</dd></div></dl></section>}
+    {showCores && <section className="panel"><h2>Hardware sensors</h2><dl className="detail-grid"><div><dt>Temperatures</dt><dd>{snapshot.temperatures?.length ? snapshot.temperatures.map((item) => <div key={item.label}>{item.label}: {item.celsius.toFixed(1)}°C</div>) : 'Temperature information unavailable'}</dd></div><div><dt>Batteries</dt><dd>{snapshot.batteries?.length ? snapshot.batteries.map((item) => <div key={item.name}>{item.name}: {item.percent}% · {item.status}</div>) : 'Battery information unavailable'}</dd></div><div><dt>GPUs</dt><dd>{snapshot.gpus?.length ? snapshot.gpus.map((item) => <div key={item.name}>{item.name}: {item.vendor_id} / {item.device_id}<small className="subtle">Utilization {formatPercent(item.utilization_percent ?? null)} · {item.memory_total_bytes != null && item.memory_used_bytes != null ? `${formatBytes(item.memory_used_bytes)} of ${formatBytes(item.memory_total_bytes)} VRAM` : 'VRAM unavailable'}</small></div>) : 'GPU information unavailable'}</dd></div></dl></section>}
   </>;
 }

@@ -50,9 +50,12 @@ type Battery struct {
 	Status  string `json:"status"`
 }
 type GPU struct {
-	Name     string `json:"name"`
-	VendorID string `json:"vendor_id"`
-	DeviceID string `json:"device_id"`
+	Name               string   `json:"name"`
+	VendorID           string   `json:"vendor_id"`
+	DeviceID           string   `json:"device_id"`
+	UtilizationPercent *float64 `json:"utilization_percent"`
+	MemoryTotalBytes   *uint64  `json:"memory_total_bytes"`
+	MemoryUsedBytes    *uint64  `json:"memory_used_bytes"`
 }
 
 type cpuTime struct{ total, idle uint64 }
@@ -253,7 +256,18 @@ func readGPUs(root string) []GPU {
 		if vendor == "" || device == "" {
 			continue
 		}
-		out = append(out, GPU{Name: name, VendorID: vendor, DeviceID: device})
+		gpu := GPU{Name: name, VendorID: vendor, DeviceID: device}
+		if busy, err := readUint(filepath.Join(path, "gpu_busy_percent")); err == nil && busy <= 100 {
+			value := float64(busy)
+			gpu.UtilizationPercent = &value
+		}
+		if total, err := readUint(filepath.Join(path, "mem_info_vram_total")); err == nil {
+			gpu.MemoryTotalBytes = &total
+		}
+		if used, err := readUint(filepath.Join(path, "mem_info_vram_used")); err == nil && (gpu.MemoryTotalBytes == nil || used <= *gpu.MemoryTotalBytes) {
+			gpu.MemoryUsedBytes = &used
+		}
+		out = append(out, gpu)
 	}
 	return out
 }
@@ -268,6 +282,10 @@ func readText(path string) string {
 
 func readInt(path string) (int64, error) {
 	return strconv.ParseInt(strings.TrimSpace(readText(path)), 10, 64)
+}
+
+func readUint(path string) (uint64, error) {
+	return strconv.ParseUint(strings.TrimSpace(readText(path)), 10, 64)
 }
 
 type indexedTime struct {
