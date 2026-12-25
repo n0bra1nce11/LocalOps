@@ -11,9 +11,19 @@ export function filterServices(services: Service[], query: string, state: string
   return services.filter((service) => (state === 'all' || service.active_state === state) && (!term || [service.name, service.description, service.active_state].some((value) => value.toLowerCase().includes(term))));
 }
 
+export type ServiceSort = 'name' | 'state' | 'uptime';
+export function sortServices(services: Service[], sort: ServiceSort): Service[] {
+  return [...services].sort((a, b) => {
+    if (sort === 'uptime') return (b.uptime_seconds ?? -1) - (a.uptime_seconds ?? -1) || a.name.localeCompare(b.name);
+    if (sort === 'state') return a.active_state.localeCompare(b.active_state) || a.name.localeCompare(b.name);
+    return a.name.localeCompare(b.name);
+  });
+}
+
 function ScopePanel({ title, scope, scopeName, allowedTargets, onAction, onLogs }: { title: string; scope: ServiceScope; scopeName:'system'|'user'; allowedTargets:string[]; onAction?:(request:ServiceActionRequest)=>Promise<void>; onLogs?:(scope:'system'|'user',name:string)=>Promise<ServiceLogs> }) {
   const [query, setQuery] = useState('');
   const [state, setState] = useState('all');
+  const [sort, setSort] = useState<ServiceSort>('name');
   const [selected,setSelected]=useState<{service:Service;operation:ServiceActionRequest['operation']}|null>(null);
   const [confirmation,setConfirmation]=useState('');
   const [busy,setBusy]=useState(false);
@@ -22,7 +32,7 @@ function ScopePanel({ title, scope, scopeName, allowedTargets, onAction, onLogs 
   const [logs,setLogs]=useState<ServiceLogs|null>(null);
   const [logsError,setLogsError]=useState('');
   const [logsBusy,setLogsBusy]=useState(false);
-  const visible = useMemo(() => filterServices(scope.services, query, state), [scope.services, query, state]);
+  const visible = useMemo(() => sortServices(filterServices(scope.services, query, state), sort), [scope.services, query, state, sort]);
   const choose=(service:Service,operation:ServiceActionRequest['operation'])=>{setSelected({service,operation});setConfirmation('');setActionError('');};
   const run=async()=>{
     if(!selected || !onAction) return;
@@ -42,7 +52,7 @@ function ScopePanel({ title, scope, scopeName, allowedTargets, onAction, onLogs 
   };
   if (scope.status !== 'available') return <section className="panel"><h2>{title}</h2><p className="empty">{scope.status === 'permission_denied' ? 'Permission denied' : 'Unavailable'} — systemd could not provide this scope.</p></section>;
   return <section className="panel"><div className="panel-heading"><div><h2>{title}</h2><p>{scope.running} running · {scope.failed} failed · {scope.services.length} total</p></div><span className="count">{visible.length} shown</span></div>
-    <div className="filters"><label>Search services<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name or description" /></label><label>State<select value={state} onChange={(event) => setState(event.target.value)}><option value="all">All states</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="failed">Failed</option></select></label></div>
+    <div className="filters"><label>Search services<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name or description" /></label><label>State<select value={state} onChange={(event) => setState(event.target.value)}><option value="all">All states</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="failed">Failed</option></select></label><label>Sort services<select value={sort} onChange={(event) => setSort(event.target.value as ServiceSort)}><option value="name">Name</option><option value="state">Active state</option><option value="uptime">Longest uptime</option></select></label></div>
     {actionError && <p role="alert" className="error">{actionError}</p>}{actionMessage && <p role="status">{actionMessage}</p>}
     {visible.length === 0 ? <p className="empty">No services match these filters.</p> : <div className="table-wrap" tabIndex={0}><table><thead><tr><th>Service</th><th>Description</th><th>State</th><th>Substate</th><th>Unit file</th><th>Uptime</th>{onAction && <th>Action</th>}</tr></thead><tbody>{visible.map((service) => <tr key={service.name}><td className="mono strong">{service.name}</td><td>{service.description || 'Unavailable'}</td><td><span className={`badge ${service.active_state === 'active' ? 'safe' : service.active_state === 'failed' ? 'warn' : ''}`}>{service.active_state}</span></td><td>{service.sub_state}</td><td>{service.unit_file_state}</td><td>{service.uptime_seconds===null||service.uptime_seconds===undefined?'Unavailable':`${service.uptime_seconds} s`}</td>{onAction && <td>{allowedTargets.includes(`${scopeName}:${service.name}`) && service.fragment_path && (service.active_state==='active'||service.active_state==='inactive') ? service.active_state==='active' ? <div className="filters"><button className="button secondary" aria-label={`Stop ${service.name}`} onClick={()=>choose(service,'stop')}>Stop</button><button className="button secondary" aria-label={`Restart ${service.name}`} onClick={()=>choose(service,'restart')}>Restart</button></div> : <button className="button secondary" aria-label={`Start ${service.name}`} onClick={()=>choose(service,'start')}>Start</button> : <span className="subtle">Unavailable</span>}</td>}</tr>)}</tbody></table></div>}
     {onLogs && visible.length>0 && <div className="filters">{visible.map((service)=><button key={service.name} className="button secondary" aria-label={`View logs for ${service.name}`} disabled={logsBusy} onClick={()=>void readLogs(service.name)}>Logs: {service.name}</button>)}</div>}
