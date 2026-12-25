@@ -21,9 +21,18 @@ it('saves landing page and hidden navigation modules', async () => {
   const save = vi.fn(async (values: SettingsValues) => ({...view, saved: values, restart_required: true}));
   render(<SettingsPanel view={view} onSave={save} />);
   fireEvent.change(screen.getByLabelText('Start page'), {target:{value:'System'}});
-  fireEvent.click(screen.getByLabelText('Docker'));
+  fireEvent.click(screen.getAllByLabelText('Docker')[0]);
   fireEvent.click(screen.getByRole('button',{name:'Save settings'}));
   await waitFor(() => expect(save).toHaveBeenCalledOnce());
   expect(save.mock.calls[0][0].dashboard_landing).toBe('System');
   expect(save.mock.calls[0][0].hidden_modules).toBe('Docker');
+});
+
+it('saves disabled optional modules separately from navigation visibility', async () => {
+  const save = vi.fn(async (values: SettingsValues) => ({...view, saved: values, restart_required: true}));
+  render(<SettingsPanel view={view} onSave={save} />);
+  fireEvent.click(screen.getAllByLabelText('Docker')[1]);
+  fireEvent.click(screen.getByRole('button',{name:'Save settings'}));
+  await waitFor(() => expect(save).toHaveBeenCalledOnce());
+  expect(save.mock.calls[0][0].disabled_modules).toBe('Docker');
 });

@@ -8,12 +8,13 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 it('applies saved landing page and navigation visibility', async () => {
   vi.stubGlobal('fetch', vi.fn(async (input: string) => {
     if (input.endsWith('/session')) return new Response(JSON.stringify({csrf:'test-csrf'}), {status:200});
-    if (input.endsWith('/settings')) return new Response(JSON.stringify({active:{listen:'127.0.0.1:9876',collection_interval:'2s',history_retention:'168h',dashboard_landing:'Activity',hidden_modules:'Docker'},saved:{listen:'127.0.0.1:9876',collection_interval:'2s',history_retention:'168h',dashboard_landing:'Activity',hidden_modules:'Docker'},restart_required:false}), {status:200});
+    if (input.endsWith('/settings')) return new Response(JSON.stringify({active:{listen:'127.0.0.1:9876',collection_interval:'2s',history_retention:'168h',dashboard_landing:'Activity',hidden_modules:'Docker',disabled_modules:'Network'},saved:{listen:'127.0.0.1:9876',collection_interval:'2s',history_retention:'168h',dashboard_landing:'Activity',hidden_modules:'Docker',disabled_modules:'Network'},restart_required:false}), {status:200});
     return new Response('', {status:503});
   }));
   render(<App />);
   await waitFor(() => expect(screen.getByRole('heading', {name:'Activity'})).toBeTruthy());
   expect(screen.queryByRole('button', {name:'Docker'})).toBeNull();
+  expect(screen.queryByRole('button', {name:'Network'})).toBeNull();
   expect(screen.getByRole('button', {name:'Settings'})).toBeTruthy();
 });
 

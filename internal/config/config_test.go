@@ -218,6 +218,32 @@ func TestDashboardNavigationPreferencesValidationAndPersistence(t *testing.T) {
 	}
 }
 
+func TestDisabledModulePreferenceRejectsCoreModulesAndPersists(t *testing.T) {
+	p := Preferences{Listen: "127.0.0.1:9876", CollectionInterval: "2s", HistoryRetention: "168h", DisabledModules: "Docker,Network"}
+	if err := ValidatePreferences(p); err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range []string{"Overview", "System", "Activity", "Settings", "Docker,Docker", "Unknown"} {
+		bad := p
+		bad.DisabledModules = value
+		if err := ValidatePreferences(bad); err == nil {
+			t.Fatalf("accepted %q", value)
+		}
+	}
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "config.toml")
+	if err := Save(path, p); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Parse([]string{"-config", path})
+	if err != nil || cfg.DisabledModules != "Docker,Network" {
+		t.Fatalf("config = %+v %v", cfg, err)
+	}
+}
+
 func TestProcessAllowlistLoadsAndSurvivesSettingsSave(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "localops", "config.toml")

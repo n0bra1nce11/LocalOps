@@ -173,7 +173,9 @@ func main() {
 		observe("storage", err == nil)
 		return items, err
 	}
-	server := &http.Server{Handler: httpapi.NewWithAuth(cfg.Listen, auth.NewManager(credential), httpapi.Sources{System: systemCollector, Services: serviceRead, ServiceLogs: serviceLogsReader.Read, Docker: dockerRead, DockerStats: dockerStatsCollector.Read, DockerLogs: dockerLogsReader.Read, DockerStorage: dockerDiskUsage.Read, Audit: dataStore.RecordEvent, SettingsRead: settingsRead, SettingsWrite: settingsWrite, TerminateProcess: processTerminator, DockerAction: dockerAction, ServiceAction: serviceAction, Ports: portRead, Processes: processRead, Network: networkRead, NetworkHistory: dataStore.NetworkHistory, Storage: storageRead, HomeScan: homeScan, History: dataStore.History, Activity: dataStore.Events}), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
+	sources := httpapi.Sources{System: systemCollector, Services: serviceRead, ServiceLogs: serviceLogsReader.Read, Docker: dockerRead, DockerStats: dockerStatsCollector.Read, DockerLogs: dockerLogsReader.Read, DockerStorage: dockerDiskUsage.Read, Audit: dataStore.RecordEvent, SettingsRead: settingsRead, SettingsWrite: settingsWrite, TerminateProcess: processTerminator, DockerAction: dockerAction, ServiceAction: serviceAction, Ports: portRead, Processes: processRead, Network: networkRead, NetworkHistory: dataStore.NetworkHistory, Storage: storageRead, HomeScan: homeScan, History: dataStore.History, Activity: dataStore.Events}
+	applyDisabledModules(cfg, &sources)
+	server := &http.Server{Handler: httpapi.NewWithAuth(cfg.Listen, auth.NewManager(credential), sources), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	collected := make(chan struct{})
@@ -222,7 +224,9 @@ func main() {
 		}
 		prune()
 		collect()
-		collectNetwork()
+		if !moduleDisabled(cfg, "Network") {
+			collectNetwork()
+		}
 		for {
 			select {
 			case <-ctx.Done():
@@ -230,7 +234,9 @@ func main() {
 			case <-collectTicker.C:
 				collect()
 			case <-networkTicker.C:
-				collectNetwork()
+				if !moduleDisabled(cfg, "Network") {
+					collectNetwork()
+				}
 			case <-pruneTicker.C:
 				prune()
 			}

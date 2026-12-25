@@ -22,6 +22,7 @@ type Config struct {
 	HistoryRetention            time.Duration
 	DashboardLanding            string
 	HiddenModules               string
+	DisabledModules             string
 	ConfigPath                  string
 	ProcessTerminationAllowlist []string
 	DockerLifecycleAllowlist    []string
@@ -34,6 +35,7 @@ type Preferences struct {
 	HistoryRetention   string `json:"history_retention" toml:"history_retention"`
 	DashboardLanding   string `json:"dashboard_landing" toml:"dashboard_landing"`
 	HiddenModules      string `json:"hidden_modules" toml:"hidden_modules"`
+	DisabledModules    string `json:"disabled_modules" toml:"disabled_modules"`
 }
 
 type SettingsView struct {
@@ -67,6 +69,7 @@ func View(cfg Config) (SettingsView, error) {
 		saved.DashboardLanding = "Overview"
 	}
 	saved.HiddenModules = file.HiddenModules
+	saved.DisabledModules = file.DisabledModules
 	if err := ValidatePreferences(saved); err != nil {
 		return SettingsView{}, err
 	}
@@ -81,7 +84,7 @@ func View(cfg Config) (SettingsView, error) {
 }
 
 func (c Config) Preferences() Preferences {
-	return Preferences{Listen: c.Listen, CollectionInterval: c.CollectionInterval.String(), HistoryRetention: c.HistoryRetention.String(), DashboardLanding: c.DashboardLanding, HiddenModules: c.HiddenModules}
+	return Preferences{Listen: c.Listen, CollectionInterval: c.CollectionInterval.String(), HistoryRetention: c.HistoryRetention.String(), DashboardLanding: c.DashboardLanding, HiddenModules: c.HiddenModules, DisabledModules: c.DisabledModules}
 }
 
 func Parse(args []string) (Config, error) {
@@ -146,6 +149,7 @@ func Parse(args []string) (Config, error) {
 		cfg.DashboardLanding = configured.DashboardLanding
 	}
 	cfg.HiddenModules = configured.HiddenModules
+	cfg.DisabledModules = configured.DisabledModules
 	if err := validate(cfg); err != nil {
 		return Config{}, err
 	}
@@ -153,7 +157,7 @@ func Parse(args []string) (Config, error) {
 }
 
 func validate(cfg Config) error {
-	if err := validateDashboard(cfg.DashboardLanding, cfg.HiddenModules); err != nil {
+	if err := validateDashboard(cfg.DashboardLanding, cfg.HiddenModules, cfg.DisabledModules); err != nil {
 		return err
 	}
 	if len(cfg.ServiceLifecycleAllowlist) > 64 {
@@ -236,7 +240,7 @@ func validDockerID(id string) bool {
 }
 
 func ValidatePreferences(p Preferences) error {
-	if err := validateDashboard(p.DashboardLanding, p.HiddenModules); err != nil {
+	if err := validateDashboard(p.DashboardLanding, p.HiddenModules, p.DisabledModules); err != nil {
 		return err
 	}
 	interval, err := time.ParseDuration(p.CollectionInterval)
@@ -247,10 +251,10 @@ func ValidatePreferences(p Preferences) error {
 	if err != nil {
 		return fmt.Errorf("invalid history_retention: %w", err)
 	}
-	return validate(Config{Listen: p.Listen, CollectionInterval: interval, HistoryRetention: retention, StateDir: "/", DashboardLanding: p.DashboardLanding, HiddenModules: p.HiddenModules})
+	return validate(Config{Listen: p.Listen, CollectionInterval: interval, HistoryRetention: retention, StateDir: "/", DashboardLanding: p.DashboardLanding, HiddenModules: p.HiddenModules, DisabledModules: p.DisabledModules})
 }
 
-func validateDashboard(page, hidden string) error {
+func validateDashboard(page, hidden, disabled string) error {
 	landing := page
 	if landing == "" {
 		landing = "Overview"
@@ -267,7 +271,25 @@ func validateDashboard(page, hidden string) error {
 			seen[module] = true
 		}
 	}
+	if disabled != "" {
+		seen := map[string]bool{}
+		for _, module := range strings.Split(disabled, ",") {
+			if !validOptionalModule(module) || seen[module] || module == landing {
+				return errors.New("invalid disabled module")
+			}
+			seen[module] = true
+		}
+	}
 	return nil
+}
+
+func validOptionalModule(name string) bool {
+	switch name {
+	case "Ports", "Processes", "Docker", "Services", "Storage", "Network":
+		return true
+	default:
+		return false
+	}
 }
 
 func validDashboardPage(page string) bool {
@@ -313,7 +335,7 @@ func Save(path string, p Preferences) error {
 		return err
 	}
 	defer os.Remove(file.Name())
-	if err := toml.NewEncoder(file).Encode(fileConfig{Listen: p.Listen, CollectionInterval: p.CollectionInterval, HistoryRetention: p.HistoryRetention, DashboardLanding: p.DashboardLanding, HiddenModules: p.HiddenModules, ProcessTerminationAllowlist: previous.ProcessTerminationAllowlist, DockerLifecycleAllowlist: previous.DockerLifecycleAllowlist, ServiceLifecycleAllowlist: previous.ServiceLifecycleAllowlist}); err != nil {
+	if err := toml.NewEncoder(file).Encode(fileConfig{Listen: p.Listen, CollectionInterval: p.CollectionInterval, HistoryRetention: p.HistoryRetention, DashboardLanding: p.DashboardLanding, HiddenModules: p.HiddenModules, DisabledModules: p.DisabledModules, ProcessTerminationAllowlist: previous.ProcessTerminationAllowlist, DockerLifecycleAllowlist: previous.DockerLifecycleAllowlist, ServiceLifecycleAllowlist: previous.ServiceLifecycleAllowlist}); err != nil {
 		file.Close()
 		return err
 	}
@@ -340,6 +362,7 @@ type fileConfig struct {
 	HistoryRetention            string   `toml:"history_retention"`
 	DashboardLanding            string   `toml:"dashboard_landing"`
 	HiddenModules               string   `toml:"hidden_modules"`
+	DisabledModules             string   `toml:"disabled_modules"`
 	ProcessTerminationAllowlist []string `toml:"process_termination_allowlist"`
 	DockerLifecycleAllowlist    []string `toml:"docker_lifecycle_allowlist"`
 	ServiceLifecycleAllowlist   []string `toml:"service_lifecycle_allowlist"`
