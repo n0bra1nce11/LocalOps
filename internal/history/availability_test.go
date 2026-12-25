@@ -2,6 +2,7 @@ package history
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -24,6 +25,26 @@ func TestAvailabilityAuditsOnlyStateTransitionsWithoutDetails(t *testing.T) {
 		if event.Module != "docker" || event.Target != "" {
 			t.Fatalf("sensitive event = %+v", event)
 		}
+	}
+}
+
+func TestAvailabilityRetriesAfterAuditWriteFailure(t *testing.T) {
+	calls := 0
+	reporter := NewAvailability(func(context.Context, store.Event) error {
+		calls++
+		if calls == 1 {
+			return errors.New("database unavailable")
+		}
+		return nil
+	})
+	if err := reporter.Observe(context.Background(), "storage", false); err == nil {
+		t.Fatal("write failure ignored")
+	}
+	if err := reporter.Observe(context.Background(), "storage", false); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 2 {
+		t.Fatalf("calls = %d", calls)
 	}
 }
 

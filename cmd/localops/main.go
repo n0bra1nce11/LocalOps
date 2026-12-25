@@ -136,23 +136,44 @@ func main() {
 		return storage.ScanHome(ctx, homeDir, storage.ScanLimits{MaxEntries: 10000, MaxDepth: 4})
 	}
 	availability := history.NewAvailability(dataStore.RecordEvent)
+	observe := func(module string, available bool) {
+		auditCtx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		if err := availability.Observe(auditCtx, module, available); err != nil {
+			log.Warn("availability audit failed", "module", module, "error", err)
+		}
+	}
 	serviceRead := func(ctx context.Context) services.Snapshot {
 		snapshot := serviceCollector.List(ctx)
-		if err := availability.Observe(ctx, "services", snapshot.System.Status == "available" && snapshot.User.Status == "available"); err != nil {
-			log.Warn("service availability audit failed", "error", err)
-		}
+		observe("services", snapshot.System.Status == "available" && snapshot.User.Status == "available")
 		return snapshot
 	}
 	dockerRead := func(ctx context.Context) docker.Snapshot {
 		snapshot := dockerCollector.List(ctx)
-		if err := availability.Observe(ctx, "docker", snapshot.Status == "available" && snapshot.NetworksStatus == "available" && snapshot.VolumesStatus == "available"); err != nil {
-			log.Warn("Docker availability audit failed", "error", err)
-		}
+		observe("docker", snapshot.Status == "available" && snapshot.NetworksStatus == "available" && snapshot.VolumesStatus == "available")
 		return snapshot
 	}
-	server := &http.Server{Handler: httpapi.NewWithAuth(cfg.Listen, auth.NewManager(credential), httpapi.Sources{System: systemCollector, Services: serviceRead, ServiceLogs: serviceLogsReader.Read, Docker: dockerRead, DockerStats: dockerStatsCollector.Read, DockerLogs: dockerLogsReader.Read, DockerStorage: dockerDiskUsage.Read, Audit: dataStore.RecordEvent, SettingsRead: settingsRead, SettingsWrite: settingsWrite, TerminateProcess: processTerminator, DockerAction: dockerAction, ServiceAction: serviceAction, Ports: func(ctx context.Context) ([]ports.Socket, error) { return ports.Collect(ctx, "/proc") }, Processes: processCollector.List, Network: networkCollector.List, NetworkHistory: dataStore.NetworkHistory, Storage: func(ctx context.Context) ([]storage.Mount, error) {
-		return storage.CollectWithIO(ctx, "/proc/self/mountinfo", "/proc/diskstats", storage.RealUsage)
-	}, HomeScan: homeScan, History: dataStore.History, Activity: dataStore.Events}), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
+	portRead := func(ctx context.Context) ([]ports.Socket, error) {
+		items, err := ports.Collect(ctx, "/proc")
+		observe("ports", err == nil)
+		return items, err
+	}
+	processRead := func(ctx context.Context) ([]processes.Process, error) {
+		items, err := processCollector.List(ctx)
+		observe("processes", err == nil)
+		return items, err
+	}
+	networkRead := func(ctx context.Context) ([]network.Interface, error) {
+		items, err := networkCollector.List(ctx)
+		observe("network", err == nil)
+		return items, err
+	}
+	storageRead := func(ctx context.Context) ([]storage.Mount, error) {
+		items, err := storage.CollectWithIO(ctx, "/proc/self/mountinfo", "/proc/diskstats", storage.RealUsage)
+		observe("storage", err == nil)
+		return items, err
+	}
+	server := &http.Server{Handler: httpapi.NewWithAuth(cfg.Listen, auth.NewManager(credential), httpapi.Sources{System: systemCollector, Services: serviceRead, ServiceLogs: serviceLogsReader.Read, Docker: dockerRead, DockerStats: dockerStatsCollector.Read, DockerLogs: dockerLogsReader.Read, DockerStorage: dockerDiskUsage.Read, Audit: dataStore.RecordEvent, SettingsRead: settingsRead, SettingsWrite: settingsWrite, TerminateProcess: processTerminator, DockerAction: dockerAction, ServiceAction: serviceAction, Ports: portRead, Processes: processRead, Network: networkRead, NetworkHistory: dataStore.NetworkHistory, Storage: storageRead, HomeScan: homeScan, History: dataStore.History, Activity: dataStore.Events}), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	collected := make(chan struct{})
@@ -169,10 +190,11 @@ func main() {
 		collect := func() {
 			sampleCtx, cancel := context.WithTimeout(ctx, cfg.CollectionInterval)
 			defer cancel()
-			if err := history.Record(sampleCtx, systemCollector, dataStore); err != nil {
+			err := history.Record(sampleCtx, systemCollector, dataStore)
+			observe("system", err == nil)
+			if err != nil {
 				if !collectionFailed {
 					log.Error("metric collection failed", "error", err)
-					_ = dataStore.RecordEvent(context.Background(), store.Event{At: time.Now().UTC(), Type: "module_error", Module: "system", Outcome: "unavailable"})
 				}
 				collectionFailed = true
 			} else {
@@ -183,10 +205,10 @@ func main() {
 			sampleCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 			err := history.RecordNetwork(sampleCtx, time.Now().UTC().Truncate(time.Minute), networkCollector, dataStore)
 			cancel()
+			observe("network", err == nil)
 			if err != nil {
 				if !networkFailed {
 					log.Error("network history collection failed", "error", err)
-					_ = dataStore.RecordEvent(context.Background(), store.Event{At: time.Now().UTC(), Type: "module_error", Module: "network", Outcome: "unavailable"})
 				}
 				networkFailed = true
 			} else {
