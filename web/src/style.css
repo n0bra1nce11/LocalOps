@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 :root { font-family: Inter, ui-sans-serif, system-ui, sans-serif; color-scheme: dark; --bg:#0c111b; --sidebar:#0e1623; --surface:#151f2e; --surface-2:#1b293a; --text:#e8eef8; --muted:#97a8bd; --line:#29394d; --accent:#58a6ff; --green:#44d3a7; --warn:#f4b86a; }
-:root[data-theme='light'] { color-scheme: light; --bg:#f4f7fb; --sidebar:#fff; --surface:#fff; --surface-2:#eef3f8; --text:#172437; --muted:#4e6075; --line:#d8e1ec; --accent:#1465c0; --green:#177e5c; --warn:#a56818; }
+:root[data-theme='light'] { color-scheme: light; --bg:#f4f7fb; --sidebar:#fff; --surface:#fff; --surface-2:#eef3f8; --text:#172437; --muted:#4e6075; --line:#d8e1ec; --accent:#1465c0; --green:#177e5c; --warn:#855013; }
 * { box-sizing:border-box; }
 body { margin:0; background:var(--bg); color:var(--text); min-width:320px; }
 button, input, select { font:inherit; }

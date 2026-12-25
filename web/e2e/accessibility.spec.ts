@@ -29,3 +29,35 @@ test('module pages and light theme satisfy automated WCAG A/AA checks', async ({
   const light = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
   expect(light.violations.map((violation) => ({ id: violation.id, targets: violation.nodes.slice(0, 3).map((node) => node.target), count: violation.nodes.length }))).toEqual([]);
 });
+
+test('core dashboard controls work from the keyboard', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByLabel('Passphrase')).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(page.getByLabel('Passphrase')).toBeFocused();
+  await page.keyboard.type('localops disposable browser test passphrase');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+
+  const collapse = page.getByRole('button', { name: 'Collapse sidebar' });
+  await collapse.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible();
+  const ports = page.getByRole('button', { name: 'Ports', exact: true });
+  await ports.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.topbar h1')).toHaveText('Ports');
+  const search = page.getByRole('searchbox', { name: 'Search ports or processes' });
+  await search.focus();
+  await page.keyboard.type('9876');
+  await expect(search).toHaveValue('9876');
+  const theme = page.getByRole('button', { name: 'Switch to light theme' });
+  await theme.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+
+  const collapsed = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  expect(collapsed.violations.map((violation) => ({ id: violation.id, targets: violation.nodes.map((node) => node.target) }))).toEqual([]);
+});
