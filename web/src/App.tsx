@@ -15,6 +15,7 @@ import SettingsPanel, { type SettingsValues, type SettingsView } from './Setting
 
 type Page = 'Overview' | 'System' | 'Ports' | 'Processes' | 'Docker' | 'Services' | 'Storage' | 'Network' | 'Activity' | 'Settings';
 type AuthState = 'checking' | 'signed_out' | 'signed_in';
+type ActionToastState = {kind:'success'|'error'; message:string};
 type HistoryPoint = { at: string; cpu: number | null; memoryBytes: number };
 type HistorySample = { at: string; cpu_percent: number | null; memory_used_bytes: number; swap_used_bytes: number };
 
@@ -91,8 +92,14 @@ export default function App() {
   const [dockerError, setDockerError] = useState('');
   const [settingsError, setSettingsError] = useState('');
   const [history, setHistory] = useState<HistoryPoint[]>([]);
+  const [actionToast, setActionToast] = useState<ActionToastState | null>(null);
 
   useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem('localops-theme', theme); }, [theme]);
+  useEffect(() => {
+    if (!actionToast) return;
+    const timer = window.setTimeout(() => setActionToast(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [actionToast]);
   useEffect(() => {
     let active = true;
     readJSON<{ csrf: string }>('/api/v1/session').then((value) => { if (active) { setCSRF(value.csrf); setAuth('signed_in'); } }).catch(() => { if (active) setAuth('signed_out'); });
@@ -189,7 +196,7 @@ export default function App() {
     try {
       const response = await fetch('/api/v1/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf } });
       if (!response.ok && response.status !== 401) throw new Error('logout failed');
-      setAuth('signed_out'); setCSRF(''); setSystem(null); setSockets([]); setPortsLoaded(false); setProcesses([]); setProcessesLoaded(false); setMounts([]); setInterfaces([]); setEvents([]); setActivityLoaded(false); setServices(null); setDocker(null); setSettings(null); setHistory([]); setPage('Overview');
+      setAuth('signed_out'); setCSRF(''); setActionToast(null); setSystem(null); setSockets([]); setPortsLoaded(false); setProcesses([]); setProcessesLoaded(false); setMounts([]); setInterfaces([]); setEvents([]); setActivityLoaded(false); setServices(null); setDocker(null); setSettings(null); setHistory([]); setPage('Overview');
     } catch { setSignOutError('Sign out failed. Try again.'); }
   };
   const saveSettings = async (values: SettingsValues): Promise<SettingsView> => {
@@ -197,15 +204,23 @@ export default function App() {
     setSettings(updated);
     return updated;
   };
+  const submitAction = async (path:string, request:unknown, success:string, failure:string):Promise<void> => {
+    try {
+      const response = await fetch(path, {method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(request)});
+      if (!response.ok) throw new Error(`action denied: ${response.status}`);
+    } catch (error) {
+      setActionToast({kind:'error',message:failure});
+      throw error;
+    }
+    setActionToast({kind:'success',message:success});
+  };
   const terminateProcess = async (request: ProcessActionRequest): Promise<void> => {
-    const response = await fetch('/api/v1/processes/terminate', {method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(request)});
-    if (!response.ok) throw new Error(`termination denied: ${response.status}`);
+    await submitAction('/api/v1/processes/terminate', request, `Termination requested for PID ${request.pid}.`, 'Process termination was denied or unavailable.');
     try { setProcesses(await readJSON<Process[]>('/api/v1/processes')); setProcessError(''); }
     catch { setProcessError('Process inventory could not be refreshed after the action.'); }
   };
   const performDockerAction = async (request:DockerActionRequest):Promise<void> => {
-    const response=await fetch('/api/v1/docker/action',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(request)});
-    if(!response.ok) throw new Error(`Docker action denied: ${response.status}`);
+    await submitAction('/api/v1/docker/action',request,`Docker ${request.operation} requested.`,'Docker action was denied or unavailable.');
     try { setDocker(await readJSON<DockerSnapshot>('/api/v1/docker')); setDockerError(''); }
     catch { setDockerError('Docker inventory could not be refreshed after the action.'); }
   };
@@ -215,8 +230,7 @@ export default function App() {
   const readDockerStorage = ():Promise<DockerStorage> => readJSON<DockerStorage>('/api/v1/docker/storage');
   const readPartitions = ():Promise<Partition[]> => readJSON<Partition[]>('/api/v1/storage/partitions');
   const performServiceAction = async (request:ServiceActionRequest):Promise<void> => {
-    const response=await fetch('/api/v1/services/action',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(request)});
-    if(!response.ok) throw new Error(`Service action denied: ${response.status}`);
+    await submitAction('/api/v1/services/action',request,`Service ${request.operation} requested.`,'Service action was denied or unavailable.');
     try { setServices(await readJSON<ServiceSnapshot>('/api/v1/services')); setServicesError(''); }
     catch { setServicesError('Service inventory could not be refreshed after the action.'); }
   };
@@ -249,6 +263,7 @@ export default function App() {
         {page === 'Settings' && <><section className="panel"><h2>Appearance</h2><p>Theme is stored in this browser.</p><button className="button secondary" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>Use {theme === 'dark' ? 'light' : 'dark'} theme</button></section>{settings ? <SettingsPanel view={settings} onSave={saveSettings} /> : <section className="panel empty">{settingsError || 'Loading settings…'}</section>}</>}
         {unavailable && <section className="panel empty-state"><CircleHelp size={30} /><h2>{page} is unavailable</h2><p>This module is still under development. No simulated production data is shown.</p><button className="button secondary" onClick={() => setPage('Overview')}>Back to overview</button></section>}
       </div></main>
+    {actionToast && <div className={`action-toast ${actionToast.kind}`} role={actionToast.kind === 'error' ? 'alert' : 'status'}>{actionToast.message}</div>}
   </div>;
 }
 

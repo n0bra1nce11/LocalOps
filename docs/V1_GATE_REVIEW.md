@@ -1,0 +1,15 @@
+# Version 1 acceptance review
+
+Status on 2026-12-26: **incomplete**. This table follows `PRD.md` and the original mission. A passing automated suite does not substitute for the remaining integration, accessibility, performance and security review.
+
+| Gate | Evidence so far | Remaining work |
+| --- | --- | --- |
+| Ten core modules show real local data | Read-only collectors, authenticated APIs and ten React pages are implemented; embedded Playwright visits the real local dashboard | Finish a line-by-line UI check for each PRD detail and address any gaps |
+| Narrow management actions | Process pidfd action was exercised against a test-owned child; Docker SDK and systemd D-Bus transports were exercised with private fixtures; policy, confirmation, CSRF and audit tests pass | Test Docker and systemd actions against disposable real daemon/manager instances in a safely isolated runtime; do not use host services or containers |
+| Accessible interface and operation feedback | Axe WCAG A/AA and automated keyboard journeys pass; confirmation dialogs manage focus; process, Docker and service action results have short-lived status/alert toasts | Complete manual keyboard and screen-reader review |
+| Secure local operation | Localhost-only unprivileged startup, session, Host/Origin/CSRF, bounded inputs, protected files, audit and threat-model tests exist | Complete a broad source and runtime security review; resolve any critical or high findings |
+| Offline single executable and installation | Frontend is embedded in the Go binary; manual startup and optional user-service instructions exist; a temporary unit passed `systemd-analyze verify` | Final installation/removal walkthrough in a disposable user environment and release artifact check |
+| Quality and release | Go/Vitest suites, race checks, vet, embedded build and Playwright pass for recent increments; CI workflow exists | Add the planned ESLint/Prettier checks, run the complete final gate on the release candidate and verify GitHub CI remotely |
+| Measured performance | Disposable idle observation was 0.200% of one core and 20.73 MiB sampled peak RSS; cold authenticated browser observations are below two seconds | Repeat on controlled reference hardware; examine connected-dashboard polling costs and record sustained results |
+
+Current priority: add frontend lint/format checks, then accessibility and security review. Rootless Docker tooling is absent on the current workstation, so real daemon action testing needs a separate safely isolated environment. Version 1 must not be labeled complete while these gates are open.

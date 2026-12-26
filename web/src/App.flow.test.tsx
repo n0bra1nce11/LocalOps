@@ -187,7 +187,7 @@ it('submits a confirmed process action with the session CSRF token', async () =>
   fireEvent.change(screen.getByLabelText('Type TERMINATE 42 to confirm'),{target:{value:'TERMINATE 42'}});
   fireEvent.click(screen.getByRole('button',{name:'Confirm termination'}));
   await waitFor(()=>expect(called).toBe(true));
-  expect(await screen.findByText('Termination requested for PID 42.')).toBeTruthy();
+  expect((await screen.findAllByText('Termination requested for PID 42.')).length).toBeGreaterThan(0);
 });
 
 it('loads protected settings and submits a CSRF-bound save', async () => {
