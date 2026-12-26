@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState } from "react";
 
 export type AuditEvent = {
   at: string;
@@ -8,26 +8,102 @@ export type AuditEvent = {
   target?: string;
 };
 
-export function filterEvents(events: AuditEvent[], query: string): AuditEvent[] {
+export function filterEvents(
+  events: AuditEvent[],
+  query: string,
+): AuditEvent[] {
   const term = query.trim().toLowerCase();
-  return !term ? events : events.filter((event) => [event.type, event.module, event.outcome, event.target ?? ''].some((value) => value.toLowerCase().includes(term)));
+  return !term
+    ? events
+    : events.filter((event) =>
+        [event.type, event.module, event.outcome, event.target ?? ""].some(
+          (value) => value.toLowerCase().includes(term),
+        ),
+      );
 }
 
-export type ActivitySort = 'newest' | 'oldest' | 'module';
-export function sortEvents(events: AuditEvent[], sort: ActivitySort): AuditEvent[] {
+export type ActivitySort = "newest" | "oldest" | "module";
+export function sortEvents(
+  events: AuditEvent[],
+  sort: ActivitySort,
+): AuditEvent[] {
   return [...events].sort((a, b) => {
-    if (sort === 'module') return a.module.localeCompare(b.module) || (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0);
+    if (sort === "module")
+      return (
+        a.module.localeCompare(b.module) ||
+        (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0)
+      );
     const delta = (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0);
-    return sort === 'newest' ? delta : -delta;
+    return sort === "newest" ? delta : -delta;
   });
 }
 
 export default function ActivityPanel({ events }: { events: AuditEvent[] }) {
-  const [query, setQuery] = useState('');
-  const [sort, setSort] = useState<ActivitySort>('newest');
-  const visible = useMemo(() => sortEvents(filterEvents(events, query), sort), [events, query, sort]);
-  return <section className="panel"><div className="panel-heading"><div><h2>Application activity</h2><p>Local audit events, newest first.</p></div><span className="count">{visible.length} shown</span></div>
-    <div className="filters"><label>Search activity<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Module, type, outcome" /></label><label>Sort activity<select value={sort} onChange={(event) => setSort(event.target.value as ActivitySort)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="module">Module</option></select></label></div>
-    {visible.length === 0 ? <p className="empty">No activity matches this search.</p> : <div className="table-wrap" tabIndex={0}><table><thead><tr><th>Time</th><th>Type</th><th>Module</th><th>Outcome</th><th>Target</th></tr></thead><tbody>{visible.map((event, index) => <tr key={`${event.at}-${event.type}-${index}`}><td>{new Date(event.at).toLocaleString()}</td><td className="mono">{event.type}</td><td>{event.module}</td><td>{event.outcome}</td><td className="mono">{event.target || '—'}</td></tr>)}</tbody></table></div>}
-  </section>;
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<ActivitySort>("newest");
+  const visible = useMemo(
+    () => sortEvents(filterEvents(events, query), sort),
+    [events, query, sort],
+  );
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <h2>Application activity</h2>
+          <p>Local audit events, newest first.</p>
+        </div>
+        <span className="count">{visible.length} shown</span>
+      </div>
+      <div className="filters">
+        <label>
+          Search activity
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Module, type, outcome"
+          />
+        </label>
+        <label>
+          Sort activity
+          <select
+            value={sort}
+            onChange={(event) => setSort(event.target.value as ActivitySort)}
+          >
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="module">Module</option>
+          </select>
+        </label>
+      </div>
+      {visible.length === 0 ? (
+        <p className="empty">No activity matches this search.</p>
+      ) : (
+        <div className="table-wrap" tabIndex={0}>
+          <table>
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Type</th>
+                <th>Module</th>
+                <th>Outcome</th>
+                <th>Target</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((event, index) => (
+                <tr key={`${event.at}-${event.type}-${index}`}>
+                  <td>{new Date(event.at).toLocaleString()}</td>
+                  <td className="mono">{event.type}</td>
+                  <td>{event.module}</td>
+                  <td>{event.outcome}</td>
+                  <td className="mono">{event.target || "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
 }

@@ -57,3 +57,7 @@ Keep Docker lifecycle actions disabled by default and allow only full 64-charact
 ## ADR-014 — shared system SSE sampling
 
 Four simultaneous streams previously called the system collector four times per interval. Use one worker that starts on the first subscriber, stops on the last, and distributes the newest immutable SSE frame through bounded one-item channels. Authentication remains per HTTP stream, checked before every frame; the existing four-client cap remains. This bounds system collection independently of connected-client count without storing a persistent background snapshot. Full-dashboard CPU did not show a measurable reduction in short same-workstation comparisons because other module requests still scale with browser count; do not claim a performance improvement from the shared stream alone.
+
+## ADR-015 — frontend lint and formatting gates
+
+Use project-local ESLint 9 with `typescript-eslint` recommended rules and Prettier 3 for the React/TypeScript source and browser tests. The current Node 20.20.2 development and CI runtime is supported by this dependency set. ESLint 10's current transitive cache dependencies declare Node 22 or newer, so upgrading ESLint requires a coordinated Node upgrade. Pin versions in `package-lock.json`, run lint and formatting checks through `make test`, and keep generated `web/dist` assets outside these checks. The one-time Prettier change is mechanical; behavior is verified by the existing TypeScript, unit and browser suites.

@@ -15,6 +15,8 @@ build: web
 test:
 	$(GO) test ./...
 	cd web && npm test
+	cd web && npm run lint
+	cd web && npm run format:check
 
 e2e: build
 	cd web && npm run test:e2e
