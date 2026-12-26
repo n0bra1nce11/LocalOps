@@ -574,6 +574,10 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
+				if r.URL.RawQuery != "" {
+					writeError(w, "query not allowed", http.StatusBadRequest)
+					return
+				}
 				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 				defer cancel()
 				var view config.SettingsView
@@ -632,6 +636,10 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
+				if r.URL.RawQuery != "" {
+					writeError(w, "query not allowed", http.StatusBadRequest)
+					return
+				}
 				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 				defer cancel()
 				w.Header().Set("Content-Type", "application/json")
@@ -651,6 +659,10 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 				}
 				if _, ok := manager.Session(cookie.Value); !ok {
 					writeError(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				if r.URL.RawQuery != "" {
+					writeError(w, "query not allowed", http.StatusBadRequest)
 					return
 				}
 				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
@@ -779,6 +791,10 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
+				if r.URL.RawQuery != "" {
+					writeError(w, "query not allowed", http.StatusBadRequest)
+					return
+				}
 				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 				defer cancel()
 				items, err := sources.Network(ctx)
@@ -837,6 +853,10 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
+				if r.URL.RawQuery != "" {
+					writeError(w, "query not allowed", http.StatusBadRequest)
+					return
+				}
 				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 				defer cancel()
 				mounts, err := sources.Storage(ctx)
@@ -864,6 +884,10 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 					writeError(w, "unauthorized", http.StatusUnauthorized)
 					return
 				}
+				if r.URL.RawQuery != "" {
+					writeError(w, "query not allowed", http.StatusBadRequest)
+					return
+				}
 				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 				defer cancel()
 				items, err := sources.Processes(ctx)
@@ -889,6 +913,10 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 				}
 				if _, ok := manager.Session(cookie.Value); !ok {
 					writeError(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				if r.URL.RawQuery != "" {
+					writeError(w, "query not allowed", http.StatusBadRequest)
 					return
 				}
 				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
@@ -970,6 +998,10 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 				}
 				if _, ok := manager.Session(cookie.Value); !ok {
 					writeError(w, "unauthorized", http.StatusUnauthorized)
+					return
+				}
+				if r.URL.RawQuery != "" {
+					writeError(w, "query not allowed", http.StatusBadRequest)
 					return
 				}
 				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
