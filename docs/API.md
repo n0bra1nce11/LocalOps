@@ -1,6 +1,6 @@
 # API contract (planned; implemented routes marked)
 
-All API routes use `/api/v1`. Errors have the shape `{"error":{"code":"bad_request","message":"invalid request"}}`; `code` is the lowercase HTTP status text with underscores. Sensitive endpoints require a session. State-changing routes require exact Origin and CSRF checks; management writes also require operation-specific confirmation. No cross-origin access is intended.
+All API routes use `/api/v1`. Errors have the shape `{"error":{"code":"bad_request","message":"invalid request"}}`; `code` is the lowercase HTTP status text with underscores. Sensitive endpoints require a session. State-changing routes require exact Origin and CSRF checks; management writes also require operation-specific confirmation. Login JSON bodies are limited to 2048 bytes, and management and Settings write bodies to 4096 bytes, including trailing whitespace. No cross-origin access is intended.
 
 The System, Docker, Services, Storage, Network, Ports, Processes and Settings inventory reads accept no query parameters; unexpected or malformed query strings return 400 after authentication. Parameterized reads validate their documented keys and multiplicity.
 

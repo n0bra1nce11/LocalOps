@@ -407,7 +407,7 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 					writeError(w, "forbidden", http.StatusForbidden)
 					return
 				}
-				decoder := json.NewDecoder(io.LimitReader(r.Body, 4097))
+				decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
 				decoder.DisallowUnknownFields()
 				var request management.ServiceRequest
 				if err := decoder.Decode(&request); err != nil {
@@ -463,7 +463,7 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 					writeError(w, "forbidden", http.StatusForbidden)
 					return
 				}
-				decoder := json.NewDecoder(io.LimitReader(r.Body, 4097))
+				decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
 				decoder.DisallowUnknownFields()
 				var request management.DockerRequest
 				if err := decoder.Decode(&request); err != nil {
@@ -518,7 +518,7 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 					writeError(w, "forbidden", http.StatusForbidden)
 					return
 				}
-				decoder := json.NewDecoder(io.LimitReader(r.Body, 4097))
+				decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
 				decoder.DisallowUnknownFields()
 				var request management.ProcessRequest
 				if err := decoder.Decode(&request); err != nil {
@@ -590,7 +590,7 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 						writeError(w, "settings read-only", http.StatusServiceUnavailable)
 						return
 					}
-					decoder := json.NewDecoder(io.LimitReader(r.Body, 4097))
+					decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
 					decoder.DisallowUnknownFields()
 					var input config.Preferences
 					if err := decoder.Decode(&input); err != nil {
@@ -1025,7 +1025,7 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 				writeError(w, "forbidden", http.StatusForbidden)
 				return
 			}
-			decoder := json.NewDecoder(io.LimitReader(r.Body, 2049))
+			decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048))
 			decoder.DisallowUnknownFields()
 			var input struct {
 				Password string `json:"password"`
