@@ -1,6 +1,6 @@
 GO ?= go
 
-.PHONY: build test e2e benchmark-connected web install-web
+.PHONY: build test e2e benchmark-connected integration-docker web install-web
 
 install-web:
 	cd web && npm ci
@@ -23,3 +23,6 @@ e2e: build
 
 benchmark-connected: build
 	node scripts/benchmark_connected.mjs 1
+
+integration-docker:
+	python3 scripts/test_disposable_docker.py

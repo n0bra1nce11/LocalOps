@@ -38,3 +38,15 @@ The test fixture verifies that four SSE subscribers trigger one simultaneous sys
 ## Current idle observation, 2026-12-25
 
 After the Docker lifecycle and partition increments, `scripts/benchmark_connected.mjs 0` launched the embedded binary unprivileged on a disposable loopback port with a private mode-0700 state directory and no browser client. It sampled `/proc/<pid>` for 15 seconds through `benchmark_idle.py`, then stopped the server and removed its state. On the same Kali/i7-11800H workstation, backend CPU was **0.200% of one logical core** and sampled peak RSS was **20.73 MiB**. This single uncontrolled run meets the initial idle targets but is not a sustained guarantee. The benchmark helper now accepts zero clients for a repeatable idle setup.
+
+## Current build comparison, 2026-12-26
+
+After the frontend lint/format increment (`c2a98a2`), the same disposable embedded-binary script sampled the backend for 15 seconds in each of three sequential runs on the same Kali/i7-11800H workstation. The system load was not controlled. Each run started an unprivileged loopback server with private state and cleaned it afterward. Browser runs used authenticated Chromium contexts with live SSE.
+
+| Connected browsers | Backend CPU, one logical core | Sampled peak backend RSS |
+| --- | ---: | ---: |
+| 0 | 0.133% | 17.40 MiB |
+| 1 | 2.067% | 21.36 MiB |
+| 4 | 8.133% | 24.49 MiB |
+
+The idle observation is within the initial CPU/RSS targets. The connected numbers vary materially from earlier samples and do not establish a stable load budget. Controlled, longer runs remain a release gate.
