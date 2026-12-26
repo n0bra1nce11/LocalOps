@@ -179,7 +179,7 @@ func main() {
 		return storage.CollectPartitions(ctx, "/sys/class/block")
 	}, HomeScan: homeScan, History: dataStore.History, Activity: dataStore.Events}
 	applyDisabledModules(cfg, &sources)
-	server := &http.Server{Handler: httpapi.NewWithAuth(cfg.Listen, auth.NewManager(credential), sources), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
+	server := newHTTPServer(cfg.Listen, auth.NewManager(credential), sources)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go func() { <-ctx.Done(); close(streamShutdown) }()
@@ -267,6 +267,15 @@ func main() {
 		log.Error("shutdown audit failed", "error", err)
 	}
 	log.Info("stopped")
+}
+
+func newHTTPServer(listen string, manager *auth.Manager, sources httpapi.Sources) *http.Server {
+	return &http.Server{
+		Handler:           httpapi.NewWithAuth(listen, manager, sources),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		IdleTimeout:       30 * time.Second,
+	}
 }
 
 func writeSettings(ctx context.Context, cfg config.Config, dataStore *store.Store, p config.Preferences) (config.SettingsView, error) {
