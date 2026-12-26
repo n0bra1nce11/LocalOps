@@ -140,7 +140,7 @@ it('submits a confirmed service action with session CSRF',async()=>{
   vi.stubGlobal('fetch',vi.fn(async(input:string,init?:RequestInit)=>{
     if(input.endsWith('/session'))return new Response(JSON.stringify({csrf:'test-csrf'}),{status:200});
     if(input.endsWith('/settings'))return new Response(JSON.stringify({active:{listen:'127.0.0.1:9876',collection_interval:'2s',history_retention:'168h'},saved:{listen:'127.0.0.1:9876',collection_interval:'2s',history_retention:'168h'},restart_required:false,active_service_lifecycle_allowlist:['user:demo.service']}),{status:200});
-    if(input.endsWith('/services/action')){expect((init?.headers as Record<string,string>)['X-CSRF-Token']).toBe('test-csrf');called=true;return new Response('',{status:204});}
+    if(input.endsWith('/services/action')){expect((init?.headers as Record<string,string>)['X-CSRF-Token']).toBe('test-csrf');called=true;return new Response(null,{status:204});}
     if(input.endsWith('/services'))return new Response(JSON.stringify({timestamp:'2026-12-24T00:00:00Z',system:{status:'available',services:[],running:0,failed:0},user:{status:'available',services:[{name:'demo.service',description:'Demo',active_state:'active',sub_state:'running',unit_file_state:'enabled',fragment_path:'/home/test/demo.service'}],running:1,failed:0}}),{status:200});
     return new Response('',{status:503});
   }));
@@ -150,6 +150,7 @@ it('submits a confirmed service action with session CSRF',async()=>{
   fireEvent.change(screen.getByLabelText('Type STOP user:demo.service to confirm'),{target:{value:'STOP user:demo.service'}});
   fireEvent.click(screen.getByRole('button',{name:'Confirm service action'}));
   await waitFor(()=>expect(called).toBe(true));
+  expect(await screen.findByText('stop requested for demo.service.')).toBeTruthy();
 });
 
 it('submits a confirmed Docker action with session CSRF',async()=>{
@@ -158,7 +159,7 @@ it('submits a confirmed Docker action with session CSRF',async()=>{
   vi.stubGlobal('fetch',vi.fn(async(input:string,init?:RequestInit)=>{
     if(input.endsWith('/session'))return new Response(JSON.stringify({csrf:'test-csrf'}),{status:200});
     if(input.endsWith('/settings'))return new Response(JSON.stringify({active:{listen:'127.0.0.1:9876',collection_interval:'2s',history_retention:'168h'},saved:{listen:'127.0.0.1:9876',collection_interval:'2s',history_retention:'168h'},restart_required:false,active_docker_lifecycle_allowlist:[id]}),{status:200});
-    if(input.endsWith('/docker/action')){expect((init?.headers as Record<string,string>)['X-CSRF-Token']).toBe('test-csrf');called=true;return new Response('',{status:204});}
+    if(input.endsWith('/docker/action')){expect((init?.headers as Record<string,string>)['X-CSRF-Token']).toBe('test-csrf');called=true;return new Response(null,{status:204});}
     if(input.endsWith('/docker'))return new Response(JSON.stringify({timestamp:'2026-12-24T00:00:00Z',status:'available',running:1,containers:[{id,name:'web',image:'web:latest',created_at:'2026-12-24T00:00:00Z',state:'running',health:null,compose_project:'',ports:[]}],networks_status:'available',networks:[],volumes_status:'available',volumes:[]}),{status:200});
     return new Response('',{status:503});
   }));
@@ -168,6 +169,7 @@ it('submits a confirmed Docker action with session CSRF',async()=>{
   fireEvent.change(screen.getByLabelText(`Type STOP ${id} to confirm`),{target:{value:`STOP ${id}`}});
   fireEvent.click(screen.getByRole('button',{name:'Confirm Docker action'}));
   await waitFor(()=>expect(called).toBe(true));
+  expect(await screen.findByText('stop requested for web.')).toBeTruthy();
 });
 
 it('submits a confirmed process action with the session CSRF token', async () => {
@@ -175,7 +177,7 @@ it('submits a confirmed process action with the session CSRF token', async () =>
   vi.stubGlobal('fetch',vi.fn(async (input:string,init?:RequestInit)=>{
     if(input.endsWith('/session')) return new Response(JSON.stringify({csrf:'test-csrf'}),{status:200});
     if(input.endsWith('/settings')) return new Response(JSON.stringify({active:{listen:'127.0.0.1:9876',collection_interval:'2s',history_retention:'168h'},saved:{listen:'127.0.0.1:9876',collection_interval:'2s',history_retention:'168h'},restart_required:false,active_process_termination_allowlist:['vite']}),{status:200});
-    if(input.endsWith('/processes/terminate')) {expect((init?.headers as Record<string,string>)['X-CSRF-Token']).toBe('test-csrf');called=true;return new Response('',{status:204});}
+    if(input.endsWith('/processes/terminate')) {expect((init?.headers as Record<string,string>)['X-CSRF-Token']).toBe('test-csrf');called=true;return new Response(null,{status:204});}
     if(input.endsWith('/processes')) return new Response(JSON.stringify([{pid:42,ppid:1,name:'vite',uid:1000,owner:'student',state:'running',start_time:'2026-12-24T00:00:00Z',start_ticks:123,cpu_percent:0,memory_bytes:1024,memory_percent:1}]),{status:200});
     return new Response('',{status:503});
   }));
@@ -185,6 +187,7 @@ it('submits a confirmed process action with the session CSRF token', async () =>
   fireEvent.change(screen.getByLabelText('Type TERMINATE 42 to confirm'),{target:{value:'TERMINATE 42'}});
   fireEvent.click(screen.getByRole('button',{name:'Confirm termination'}));
   await waitFor(()=>expect(called).toBe(true));
+  expect(await screen.findByText('Termination requested for PID 42.')).toBeTruthy();
 });
 
 it('loads protected settings and submits a CSRF-bound save', async () => {

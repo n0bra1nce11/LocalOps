@@ -200,14 +200,14 @@ export default function App() {
   const terminateProcess = async (request: ProcessActionRequest): Promise<void> => {
     const response = await fetch('/api/v1/processes/terminate', {method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(request)});
     if (!response.ok) throw new Error(`termination denied: ${response.status}`);
-    const updated = await readJSON<Process[]>('/api/v1/processes');
-    setProcesses(updated);
+    try { setProcesses(await readJSON<Process[]>('/api/v1/processes')); setProcessError(''); }
+    catch { setProcessError('Process inventory could not be refreshed after the action.'); }
   };
   const performDockerAction = async (request:DockerActionRequest):Promise<void> => {
     const response=await fetch('/api/v1/docker/action',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(request)});
     if(!response.ok) throw new Error(`Docker action denied: ${response.status}`);
-    const updated=await readJSON<DockerSnapshot>('/api/v1/docker');
-    setDocker(updated);
+    try { setDocker(await readJSON<DockerSnapshot>('/api/v1/docker')); setDockerError(''); }
+    catch { setDockerError('Docker inventory could not be refreshed after the action.'); }
   };
   const readDockerStats = (id:string):Promise<DockerStats> => readJSON<DockerStats>(`/api/v1/docker/stats?id=${encodeURIComponent(id)}`);
   const readDockerDetails = (id:string):Promise<DockerDetails> => readJSON<DockerDetails>(`/api/v1/docker/details?id=${encodeURIComponent(id)}`);
@@ -217,8 +217,8 @@ export default function App() {
   const performServiceAction = async (request:ServiceActionRequest):Promise<void> => {
     const response=await fetch('/api/v1/services/action',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(request)});
     if(!response.ok) throw new Error(`Service action denied: ${response.status}`);
-    const updated=await readJSON<ServiceSnapshot>('/api/v1/services');
-    setServices(updated);
+    try { setServices(await readJSON<ServiceSnapshot>('/api/v1/services')); setServicesError(''); }
+    catch { setServicesError('Service inventory could not be refreshed after the action.'); }
   };
   const readServiceLogs = (scope:'system'|'user',name:string):Promise<ServiceLogs> => readJSON<ServiceLogs>(`/api/v1/services/logs?scope=${scope}&name=${encodeURIComponent(name)}`);
   const readNetworkHistory = (name:string):Promise<NetworkHistorySample[]> => readJSON<NetworkHistorySample[]>(`/api/v1/network/history?name=${encodeURIComponent(name)}&limit=1000`);
