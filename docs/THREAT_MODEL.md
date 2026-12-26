@@ -6,6 +6,7 @@ Assets: process and container metadata, local service state, metrics, settings, 
 | --- | --- | --- |
 | Malicious website calls loopback API | Exact Host/Origin checks, SameSite session, CSRF on writes, no permissive CORS | HTTP security tests |
 | A local client holds an HTTP request body open after sending headers | Ten-second server request read timeout in addition to the five-second header timeout; streaming responses have no global write timeout | Disposable slow-body socket test and SSE tests |
+| A local client sends oversized HTTP headers to consume parser memory | 16 KiB configured header cap; malformed oversized requests are rejected before API handlers | Disposable oversized-header socket test |
 | Opening another local service receives a port-shared dashboard cookie | Explicit Open as HTTP links use `localhost`, distinct from the numeric loopback host that owns the dashboard cookie; links use `noopener noreferrer` | local URL eligibility and rendered-link tests |
 | Local user reads app state | 0700 directories, 0600 config/database, password hash only | permission tests |
 | Session theft/replay | HttpOnly cookie, Secure with HTTPS, expiry, CSRF binding, logout | auth tests |

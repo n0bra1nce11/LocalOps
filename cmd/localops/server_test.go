@@ -63,3 +63,41 @@ func TestServerBoundsRequestBodyReads(t *testing.T) {
 		t.Fatalf("unexpected response to incomplete body: %q", status)
 	}
 }
+
+func TestServerRejectsOversizedRequestHeaders(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := newHTTPServer(listener.Addr().String(), nil, httpapi.Sources{})
+	if server.MaxHeaderBytes <= 0 || server.MaxHeaderBytes > 32<<10 {
+		t.Fatalf("request header cap is not bounded: %d", server.MaxHeaderBytes)
+	}
+	done := make(chan error, 1)
+	go func() { done <- server.Serve(listener) }()
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		_ = server.Shutdown(ctx)
+		<-done
+	})
+	conn, err := net.Dial("tcp", listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := conn.SetDeadline(time.Now().Add(3 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	_, err = fmt.Fprintf(conn, "GET /api/v1/health HTTP/1.1\r\nHost: %s\r\nX-Fill: %s\r\n\r\n", listener.Addr(), strings.Repeat("a", 64<<10))
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, err := bufio.NewReader(conn).ReadString('\n')
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(status, "431") {
+		t.Fatalf("oversized request header accepted: %q", status)
+	}
+}

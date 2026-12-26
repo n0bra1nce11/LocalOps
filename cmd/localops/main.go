@@ -274,6 +274,7 @@ func newHTTPServer(listen string, manager *auth.Manager, sources httpapi.Sources
 		Handler:           httpapi.NewWithAuth(listen, manager, sources),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
+		MaxHeaderBytes:    16 << 10,
 		IdleTimeout:       30 * time.Second,
 	}
 }
