@@ -4,10 +4,11 @@ All API routes use `/api/v1`. Errors have the shape `{"error":{"code":"bad_reque
 
 The System, Docker, Services, Storage, Network, Ports, Processes and Settings inventory reads accept no query parameters; unexpected or malformed query strings return 400 after authentication. Parameterized reads validate their documented keys and multiplicity.
 
+The Overview page combines the authenticated module responses in the browser; Version 1 has no separate `/api/v1/overview` route.
+
 | Route | Purpose | State |
 | --- | --- | --- |
 | `GET /api/v1/health` | minimal readiness `{"status":"ok"}`, no sensitive data | implemented |
-| `GET /api/v1/overview` | combined snapshot | planned |
 | `GET /api/v1/system` | procfs host snapshot; requires session cookie | implemented initial subset |
 | `GET /api/v1/system/events` | live system snapshots over SSE; requires session cookie | implemented |
 | `GET /api/v1/ports` | local procfs socket inventory; requires session cookie | implemented initial subset |
