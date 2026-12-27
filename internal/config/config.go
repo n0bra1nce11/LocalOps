@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/BurntSushi/toml"
+	"localops/internal/management"
 )
 
 type Config struct {
@@ -186,7 +187,7 @@ func validate(cfg Config) error {
 	}
 	seen := map[string]bool{}
 	for _, name := range cfg.ProcessTerminationAllowlist {
-		if name == "" || len(name) > 128 || strings.ContainsAny(name, "/\r\n\x00") || seen[name] {
+		if name == "" || len(name) > 128 || strings.ContainsAny(name, "/\r\n\x00") || seen[name] || management.ProtectedProcessName(name) {
 			return errors.New("invalid process allowlist entry")
 		}
 		seen[name] = true

@@ -22,3 +22,4 @@
 - Updated transitive OpenTelemetry modules to 1.47.0 after the Go vulnerability scanner found a reachable trace advisory; the repeat source scan reported no affected vulnerabilities.
 - Added a disposable installation smoke test covering permissions, unit syntax, authentication, embedded serving and graceful shutdown.
 - Added a Settings About section showing the dashboard version from package metadata and its local execution/storage model.
+- Rejected protected process names in the manual termination allowlist so Settings cannot offer actions the runtime policy will always deny.

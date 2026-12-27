@@ -272,6 +272,20 @@ func TestProcessAllowlistLoadsAndSurvivesSettingsSave(t *testing.T) {
 	}
 }
 
+func TestProcessAllowlistRejectsProtectedInfrastructureNames(t *testing.T) {
+	for _, name := range []string{"systemd", "systemd-journal", "dbus-broker", "dockerd", "localops"} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.toml")
+			if err := os.WriteFile(path, []byte("process_termination_allowlist = ['"+name+"']\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Parse([]string{"-config", path}); err == nil {
+				t.Fatal("protected process allowed in configuration")
+			}
+		})
+	}
+}
+
 func TestDockerAllowlistLoadsAndSurvivesSettingsSave(t *testing.T) {
 	const id = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	path := filepath.Join(t.TempDir(), "localops", "config.toml")
