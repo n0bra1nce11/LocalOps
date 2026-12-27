@@ -1,5 +1,7 @@
 # Remaining Version 1 release validation
 
+A local binary candidate and matching source archive were built from `624e8c0`; their SHA256 values and content inspection are in `TESTING.md`. Both remain unpublished.
+
 The automated local tests and ten-module source checklist are recorded in `TESTING.md` and `UI_REVIEW.md`. The table distinguishes completed evidence from work still needed before Version 1 is labeled complete. Do not run management tests against pre-existing host processes, containers or services.
 
 | Gate | What the project team can do | Help needed from the owner |
