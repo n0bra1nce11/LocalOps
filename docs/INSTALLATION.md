@@ -2,6 +2,8 @@
 
 No Version 1 release exists yet. The current development build supports manual and optional systemd user-service execution. It runs as the current user and defaults to `127.0.0.1:9876`.
 
+A committed development tree can produce a local candidate bundle with `make package-candidate`. This writes `dist/localops-<commit>-linux-<arch>.tar.gz` and a neighboring `.sha256` file. To verify a bundle, run `sha256sum -c <archive-name>.tar.gz.sha256` **from the directory containing both files**, then inspect/extract it with `tar -tzf` / `tar -xzf`. The bundle contains the executable, this installation guide, the service template and the example config. It is not a published Version 1 release; builds use the host's glibc and should be validated on the destination distribution.
+
 The manual layout and embedded serving can be checked with `make integration-install`. It builds the binary, installs it and a copy of the unit in a temporary home, verifies permissions and a temporary unit whose `ExecStart` points to the temporary executable, initializes and logs into a disposable loopback instance, then shuts it down. It never enables a real user service or modifies the normal home directory.
 
 ## Build and first run
