@@ -1,5 +1,9 @@
 # Architectural decisions
 
+## ADR-017 — GPL-3.0-only project license
+
+The project owner selected GPL-3.0-only on 2026-12-27. Add the unmodified GPL version 3 text at repository root, identify the project code with the SPDX expression `GPL-3.0-only`, and include the license in local candidate bundles. Third-party dependencies remain under their own licenses. Before public binary distribution, make the matching corresponding source available and complete a dependency-license and ownership review. This decision does not authorize publication.
+
 ## ADR-001 — Modular monolith and REST/SSE
 
 Use one Go process with module boundaries and a React client. REST supports explicit validation; SSE suits one-way live metrics. No broker or microservice deployment is needed.

@@ -24,4 +24,6 @@ After committing a verified tree, `make package-candidate` builds an embedded ex
 
 The server defaults to `127.0.0.1:9876`. `init` reads a passphrase from standard input and creates a mode-0600 credential file below the user state directory. It refuses an interactive terminal to avoid echoing the passphrase. The dashboard displays authenticated system, port, process, Docker, systemd service, storage and local interface data, plus saved resource history and application activity. Settings can save the loopback address, collection interval and history retention to a protected TOML file; restart to apply them. Process termination, Docker and systemd start/stop/restart require manually configured allowlists and explicit confirmation. Process termination was exercised against a test-owned child; Docker start/stop was exercised against a private disposable daemon. Real Docker restart and systemd manager actions remain to be verified in suitable isolated environments. Release quality gates remain open; see [Version 1 acceptance review](docs/V1_GATE_REVIEW.md). No external telemetry is planned.
 
-License and public release metadata remain to be selected before publication.
+LocalOps project code is licensed under [GPL-3.0-only](LICENSE). Third-party dependencies retain their own licenses. A public release still requires final validation and source availability for the matching binary revision.
+
+See [remaining release validation](docs/RELEASE_VALIDATION.md) for the exact evidence and disposable environments that would help complete Version 1.

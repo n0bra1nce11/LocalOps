@@ -14,6 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 FILES = {
     "localops": "bin/localops",
+    "LICENSE": "LICENSE",
     "README.md": "README.md",
     "INSTALLATION.md": "docs/INSTALLATION.md",
     "SECURITY.md": "SECURITY.md",

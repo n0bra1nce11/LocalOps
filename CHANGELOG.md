@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Selected GPL-3.0-only for LocalOps project code and included the license in candidate bundles.
+
 - Added visible Docker Compose project groups and a filter that returns to All when the selected group disappears during a refresh.
 - Aligned systemd action inspection with optional empty service descriptions while retaining required unit identity fields.
 - Added a PRD interface checklist and deterministic local candidate packaging command.
