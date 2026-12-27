@@ -23,6 +23,7 @@
 - Exercised process termination against a test-owned child and Docker start/stop against a daemon confined to private namespaces. Later, a disposable Kali VM verified Docker start/restart/stop on a private daemon and user-systemd start/restart/stop on a temporary unit.
 - Measured idle backend use for 60 seconds on a quiet disposable Kali VM: 0.067% of one core and 18.24 MiB sampled peak RSS.
 - Pinned the CI runner to Ubuntu 24.04 after the first private run reached Playwright's unsupported Ubuntu 26.04 browser installer; updated checkout and setup actions to Node 24 based releases.
+- Pinned CI Go to 1.26.12 after the next private run selected 1.26.11 and `govulncheck` identified three fixed standard-library vulnerabilities.
 - Enforced hard JSON body limits on login, Settings writes and management actions after regression tests exposed acceptance of oversized trailing bodies.
 - Protected user-owned `systemd-*` and `dbus-broker` processes from dashboard termination even if their names are manually allowlisted.
 - Distinguished an unconfigured swap device from a measured zero-percent swap usage in the System and Overview panels.
