@@ -12,6 +12,8 @@ const address = '127.0.0.1:18887';
 const password = 'localops disposable connected benchmark';
 const clients = Number(process.argv[2] || '1');
 if (!Number.isInteger(clients) || clients < 0 || clients > 4) throw new Error('client count must be 0..4');
+const seconds = Number(process.argv[3] || '15');
+if (!Number.isInteger(seconds) || seconds < 5 || seconds > 300) throw new Error('sample duration must be 5..300 seconds');
 const state = await mkdtemp(join(tmpdir(), 'localops-connected-'));
 await chmod(state, 0o700);
 let server;
@@ -52,7 +54,7 @@ try {
       await clientPage.getByText('Live data', { exact: false }).waitFor();
     }
   }
-  const sample = spawn('python3', [sampleScript, String(server.pid), '--seconds', '15'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const sample = spawn('python3', [sampleScript, String(server.pid), '--seconds', String(seconds)], { stdio: ['ignore', 'pipe', 'pipe'] });
   let output = '', error = '';
   sample.stdout.on('data', (chunk) => { output += chunk.toString(); });
   sample.stderr.on('data', (chunk) => { error += chunk.toString(); });

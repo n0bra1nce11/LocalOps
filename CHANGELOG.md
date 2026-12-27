@@ -8,3 +8,11 @@
 - Added mounted filesystem usage and local network interface monitoring pages.
 - Added SQLite migrations, metric history, audit event storage and retention pruning primitives.
 - Connected timed metric sampling, authenticated history/activity APIs, and saved-data dashboard views.
+- Added ten integrated dashboard pages with responsive navigation, dark/light themes, live system events, history charts, searchable and sortable inventories, unavailable states, confirmation dialogs and action feedback.
+- Added per-core CPU, optional temperature/battery/GPU metrics, local socket and process details, mounted and unmounted storage visibility, disk I/O, bounded opt-in home scan, and local network traffic history.
+- Added Docker container, network, volume, log, resource and storage visibility, plus systemd service state, uptime and bounded journal reads.
+- Added default-off, allowlisted process termination, Docker start/stop/restart, and systemd start/stop/restart with identity checks, typed confirmation, OS permission enforcement, CSRF and audit outcomes.
+- Added owner-only config and SQLite state, configurable retention, protected settings, module availability controls, and optional systemd user-service packaging.
+- Added Go, Vitest and Playwright coverage, lint and format gates, race and vet checks, reproducible embedded builds, and disposable benchmarks.
+- Exercised process termination against a test-owned child and Docker start/stop against a daemon confined to private namespaces; real Docker restart and systemd manager integration remain release review items.
+- Enforced hard JSON body limits on login, Settings writes and management actions after regression tests exposed acceptance of oversized trailing bodies.

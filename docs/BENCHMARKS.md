@@ -50,3 +50,15 @@ After the frontend lint/format increment (`c2a98a2`), the same disposable embedd
 | 4 | 8.133% | 24.49 MiB |
 
 The idle observation is within the initial CPU/RSS targets. The connected numbers vary materially from earlier samples and do not establish a stable load budget. Controlled, longer runs remain a release gate.
+
+## Sixty-second disposable run, 2026-12-27
+
+The embedded executable built after `457cae5` ran unprivileged on the same Kali Linux/i7-11800H workstation with a private mode-0700 state directory and loopback listener. `scripts/benchmark_connected.mjs <browsers> 60` held zero, one, then four authenticated browser contexts in separate sequential runs and sampled backend `/proc` CPU ticks and RSS. The workstation had normal background load and no reserved CPU; these results are reference observations, not isolation or worst-case bounds. Each run stopped its server and removed its temporary state.
+
+| Connected browsers | Duration | Backend CPU, one logical core | Sampled peak backend RSS |
+| --- | ---: | ---: | ---: |
+| 0 | 60.00 s | 0.117% | 20.23 MiB |
+| 1 | 60.00 s | 2.200% | 23.42 MiB |
+| 4 | 60.00 s | 8.400% | 28.58 MiB |
+
+The idle backend met the initial below-1% CPU and below-50-MiB RSS targets in this run. One and four connected dashboards remained within a modest absolute RSS budget but used more CPU because they poll detailed modules as well as receive system events. The dashboard's cold authenticated render was 146 ms in the matching six-test Playwright run; the two-second target excludes sign-in. Sustained performance on a quiet dedicated reference system is still unverified.
