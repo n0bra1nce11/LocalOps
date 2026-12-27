@@ -1,5 +1,7 @@
 # Testing record
 
+2026-12-28 security-review checkpoint: `make test GO=/usr/lib/go-1.26/bin/go` passed all Go packages, Vitest 20/20 files and 81/81 tests, ESLint and Prettier. Focused `go test -race` passed for auth, HTTP API, management and store; `go vet ./...` passed; `make check-notices` matched installed runtime dependencies. `docs/SECURITY_REVIEW.md` records the source review scope and residual risks. The owner-provided GitHub Actions screenshot proves a green run at `639bbb6`; a hosted run for later notice-bearing commits has not been observed.
+
 Notice-bearing candidate archive check: On committed `4950c5a`, two consecutive `make package-candidate GO=/usr/lib/go-1.26/bin/go` runs gave the same archive SHA256 `c5e1c59221c1defa0350ac51594fe0f65db80b4bc233c917e64713aaef9e9e10`. `sha256sum -c` passed. A tar inspection found nine bounded regular-file paths, including bytes identical to source `LICENSE`, `THIRD_PARTY_NOTICES.txt` and `bin/localops`. The release bundle remains local and unpublished.
 
 Third-party notice validation: `make check-notices GO=/usr/lib/go-1.26/bin/go` regenerated and matched the committed 290,408-byte notice text. It contains 25 Go runtime modules (plus the go-systemd NOTICE), 45 npm package/version pairs, 13 vendored D3 license texts and the quickselect attribution. A Python syntax compile and `git diff --check` passed. Full `make test GO=/usr/lib/go-1.26/bin/go` passed Go packages, Vitest 81/81, ESLint and Prettier. The final candidate archive must still be built from a committed tree and inspected for the notice file.

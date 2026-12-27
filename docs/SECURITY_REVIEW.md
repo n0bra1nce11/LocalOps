@@ -1,0 +1,30 @@
+# Version 1 security review
+
+Reviewed 2026-12-28 against the committed source at `c897e03`. This is a source and test-evidence review of the local web application and its supported management paths. It does not claim a penetration test or a manual screen-reader review.
+
+## Scope and results
+
+| Boundary | Review and evidence | Result |
+| --- | --- | --- |
+| Browser to HTTP API | Checked the React fetch and link paths, session handling, all registered API routes, exact Host and Origin checks, strict same-site HttpOnly cookie, CSRF checks, bounded JSON writes, no-store/CSP headers, and auth/route tests. The browser keeps the CSRF value in component state; only theme is stored in localStorage. No raw HTML insertion or dynamic code evaluation was found. | No critical or high finding identified. |
+| Main process and local state | Checked root/setuid refusal, numeric loopback listener validation, server timeouts/header cap, credential and TOML mode checks, SQLite directory/database modes, parameterized queries, and retention. | No critical or high finding identified. |
+| Process action | Checked default-off name allowlist, protected names, same-UID and identity checks, typed confirmation, pre/outcome audit, and pidfd-bound SIGTERM. Test evidence includes a disposable child process; no pre-existing process was signaled. | No critical or high finding identified. |
+| Docker action and reads | Checked fixed local Unix socket, exact full-ID targets, default-off ID allowlist, inspect/expected identity and state checks, bounded stats/logs, and no raw API passthrough. A separate private daemon in a disposable Kali VM exercised start/restart/stop on a test-owned container. | No critical or high finding identified. Docker access remains a high-trust OS privilege. |
+| systemd action and logs | Checked default-off scoped allowlist, protected units, D-Bus manager calls through existing OS authorization, inspected unit identity/state, typed confirmation, and fixed journalctl executable with validated unit argument and bounded output. A disposable Kali user unit exercised start/restart/stop. | No critical or high finding identified. System-scope actions have private bus/policy evidence, without a real privileged action. |
+| Storage and database | Checked bounded, cancellable home scan with opened root, symlink and device checks; database migration, bounded retention, and audit records that omit request secrets and log text. | No critical or high finding identified. |
+| Dependencies and release bundle | `npm audit --audit-level=moderate` reported zero vulnerabilities. `govulncheck@v1.11.0 ./...` on Go 1.26.12 reported zero affected vulnerabilities. `make check-notices` passed and the candidate contains GPL and pinned runtime notices. | No known affected dependency vulnerability in the scanned source. Scanner results are time-specific. |
+
+## Residual risks and limits
+
+- A user with access to the same browser profile or the application's Unix account can access local session/state material. Keep the state directory and account private.
+- Docker socket membership grants broad host-equivalent authority outside LocalOps. The app never changes socket permissions or group membership.
+- Container and journal logs can contain secrets written by their producers. They are on-demand, authenticated, bounded and excluded from activity records.
+- A local HTTP service opened from Ports can redirect to another address. The dashboard link uses `localhost` and `noopener noreferrer`; the browser's behavior after a redirect is outside LocalOps control.
+- Config and credential reads check file type/mode before opening. A same-UID actor able to replace files in the private state directory can race those checks; this is within that actor's existing state ownership. The application is not a privilege boundary against its own Unix account.
+- A systemd unit can change between D-Bus inspect and action by name. The allowlist and OS authorization still apply; the identity check does not make that transaction atomic.
+- A storage failure after a management operation can prevent the outcome audit record, even though the server logs the audit failure. Pre-action audit must succeed before action execution.
+- The owner deferred the manual keyboard/screen-reader pass. Native Debian user-systemd host validation and a fresh hosted CI run for the notice-bearing commits are still pending. These are release gates, not findings from this review.
+
+## Verification record
+
+The focused security route and management tests, full Go/Vitest/lint/format suite, Go race/vet, embedded Playwright, VM fixture results, and benchmark methods are recorded in `TESTING.md` and `BENCHMARKS.md`. The latest exact command outcomes should be added there whenever rerun. The preceding `THREAT_MODEL.md` remains the threat inventory; this review records the cross-boundary source assessment and its limits.
