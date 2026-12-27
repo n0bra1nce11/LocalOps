@@ -1,6 +1,6 @@
 GO ?= go
 
-.PHONY: build test e2e package-candidate benchmark-connected integration-docker integration-install web install-web
+.PHONY: build test e2e package-candidate check-notices benchmark-connected integration-docker integration-install web install-web
 
 install-web:
 	cd web && npm ci
@@ -12,7 +12,10 @@ build: web
 	mkdir -p bin
 	$(GO) build -trimpath -o bin/localops ./cmd/localops
 
-package-candidate: build
+check-notices:
+	LOCALOPS_GO="$(GO)" python3 scripts/generate_third_party_notices.py --check
+
+package-candidate: build check-notices
 	python3 scripts/package_candidate.py
 
 test:

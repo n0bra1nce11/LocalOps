@@ -1,5 +1,9 @@
 # Architectural decisions
 
+## ADR-019 — committed full-text third-party notices
+
+Include full license texts for the executable's imported Go modules and the production frontend's installed npm dependency tree in a single committed `THIRD_PARTY_NOTICES.txt`. Generate it from the local pinned dependency trees and fail CI/candidate packaging when `make check-notices` detects drift. Include upstream MIT text for `victory-vendor` 36.9.2 because its npm package omits a root license file; include its vendored D3 license files and quickselect attribution, since its package-level `MIT AND ISC` label omits a BSD-3-Clause vendored component. This keeps candidate bundles offline and reviewable. It does not settle project-source ownership or GPL corresponding-source delivery for a public binary.
+
 ## ADR-018 — sandboxed Chromium on a supported CI runner
 
 Keep Playwright's `chromiumSandbox: true` for browser tests. The private Ubuntu 24.04 run downloaded Chromium but all six tests failed at launch because the runner's AppArmor user-namespace policy denied the browser sandbox. Select GitHub's Ubuntu 22.04 runner, for which Playwright 1.55.1 provides a Chromium build and Ubuntu's newer unprivileged user-namespace restriction is absent by default. Do not use `--no-sandbox`, disable AppArmor, or weaken runner kernel policy. Recheck this choice when changing Playwright or the runner image; a successful hosted run is still required.

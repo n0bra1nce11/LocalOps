@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FILES = {
     "localops": "bin/localops",
     "LICENSE": "LICENSE",
+    "THIRD_PARTY_NOTICES.txt": "THIRD_PARTY_NOTICES.txt",
     "README.md": "README.md",
     "INSTALLATION.md": "docs/INSTALLATION.md",
     "SECURITY.md": "SECURITY.md",
