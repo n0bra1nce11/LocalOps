@@ -26,11 +26,21 @@ const snapshot: SystemSnapshot = {
 };
 
 describe("system presentation", () => {
-  it("distinguishes unavailable CPU from zero swap", () => {
+  it("distinguishes unavailable CPU from unconfigured swap", () => {
     const html = renderToStaticMarkup(<SystemPanel snapshot={snapshot} />);
     expect(html).toContain("Unavailable");
-    expect(html).toContain("0%");
+    expect(html).toContain("Not configured");
     expect(html).toContain("Kali GNU/Linux Rolling");
+  });
+
+  it("shows zero utilization when swap exists but is unused", () => {
+    const html = renderToStaticMarkup(
+      <SystemPanel
+        snapshot={{ ...snapshot, swap_total_bytes: 1024, swap_used_bytes: 0 }}
+      />,
+    );
+    expect(html).toContain("0%");
+    expect(html).not.toContain("Not configured");
   });
 
   it("formats binary bytes without hiding zero", () => {

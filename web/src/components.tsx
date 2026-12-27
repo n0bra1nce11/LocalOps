@@ -118,7 +118,7 @@ export function SystemPanel({
   const swapPercent =
     snapshot.swap_total_bytes > 0
       ? (100 * snapshot.swap_used_bytes) / snapshot.swap_total_bytes
-      : 0;
+      : null;
   return (
     <>
       <div className="metric-grid">
@@ -134,8 +134,14 @@ export function SystemPanel({
         />
         <Metric
           label="Swap"
-          value={formatPercent(swapPercent)}
-          detail={`${formatBytes(snapshot.swap_used_bytes)} of ${formatBytes(snapshot.swap_total_bytes)}`}
+          value={
+            swapPercent === null ? "Not configured" : formatPercent(swapPercent)
+          }
+          detail={
+            swapPercent === null
+              ? "No swap space configured"
+              : `${formatBytes(snapshot.swap_used_bytes)} of ${formatBytes(snapshot.swap_total_bytes)}`
+          }
         />
         <Metric
           label="Uptime"
