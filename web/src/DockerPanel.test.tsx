@@ -89,6 +89,58 @@ it("reorders visible rows when the sort control changes", () => {
   expect(screen.getAllByRole("row")[1].textContent).toContain("web");
 });
 
+it("groups containers by Compose project and filters each group", () => {
+  const grouped = {
+    ...snapshot,
+    containers: [
+      ...snapshot.containers,
+      {
+        ...snapshot.containers[0],
+        id: "standalone-id",
+        name: "solo",
+        compose_project: "",
+      },
+    ],
+  };
+  render(<DockerPanel snapshot={grouped} />);
+  expect(
+    screen
+      .getByRole("button", { name: "All · 3" })
+      .getAttribute("aria-pressed"),
+  ).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: "demo · 2 containers" }));
+  expect(
+    screen
+      .getByRole("button", { name: "demo · 2 containers" })
+      .getAttribute("aria-pressed"),
+  ).toBe("true");
+  expect(screen.queryByText("solo")).toBeNull();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Standalone · 1 container" }),
+  );
+  expect(screen.getByText("solo")).toBeTruthy();
+  expect(screen.queryByText("web")).toBeNull();
+});
+
+it("resets a Compose filter when its project disappears on refresh", () => {
+  const { rerender } = render(<DockerPanel snapshot={snapshot} />);
+  fireEvent.click(screen.getByRole("button", { name: "demo · 2 containers" }));
+  rerender(
+    <DockerPanel
+      snapshot={{
+        ...snapshot,
+        containers: [{ ...snapshot.containers[0], compose_project: "other" }],
+      }}
+    />,
+  );
+  expect(
+    screen
+      .getByRole("button", { name: "All · 1" })
+      .getAttribute("aria-pressed"),
+  ).toBe("true");
+  expect(screen.getByRole("row", { name: /web/ })).toBeTruthy();
+});
+
 it("shows actual Docker inventory and denial state", () => {
   const html = renderToStaticMarkup(<DockerPanel snapshot={snapshot} />);
   expect(html).toContain("web:latest");

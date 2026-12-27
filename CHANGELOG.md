@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added visible Docker Compose project groups and a filter that returns to All when the selected group disappears during a refresh.
+- Aligned systemd action inspection with optional empty service descriptions while retaining required unit identity fields.
+- Added a PRD interface checklist and deterministic local candidate packaging command.
+
 - Established Version 1 requirements, architecture, security model and implementation backlog.
 - Added protected localhost startup, session authentication, procfs system/port visibility, and an initial embedded React dashboard.
 - Added authenticated read-only process inventory and its dashboard page.

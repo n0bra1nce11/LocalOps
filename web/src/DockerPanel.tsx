@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useConfirmationDialog } from "./useConfirmationDialog";
 
 export type Container = {
@@ -150,6 +150,7 @@ export default function DockerPanel({
   const [query, setQuery] = useState("");
   const [state, setState] = useState("all");
   const [sort, setSort] = useState<ContainerSort>("name");
+  const [project, setProject] = useState("all");
   const [selected, setSelected] = useState<{
     container: Container;
     operation: DockerActionRequest["operation"];
@@ -182,11 +183,36 @@ export default function DockerPanel({
   } | null>(null);
   const [detailsBusyID, setDetailsBusyID] = useState("");
   const [detailsError, setDetailsError] = useState("");
-  const visible = useMemo(
-    () =>
-      sortContainers(filterContainers(snapshot.containers, query, state), sort),
-    [snapshot.containers, query, state, sort],
-  );
+  const projects = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of snapshot.containers) {
+      const name = item.compose_project || "";
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort(([a], [b]) =>
+      a === b ? 0 : a === "" ? 1 : b === "" ? -1 : a.localeCompare(b),
+    );
+  }, [snapshot.containers]);
+  useEffect(() => {
+    if (
+      project !== "all" &&
+      !projects.some(
+        ([name]) => project === (name ? `project:${name}` : "standalone"),
+      )
+    ) {
+      setProject("all");
+    }
+  }, [project, projects]);
+  const visible = useMemo(() => {
+    const matching = filterContainers(snapshot.containers, query, state).filter(
+      (item) =>
+        project === "all" ||
+        (project === "standalone"
+          ? !item.compose_project
+          : item.compose_project === project.slice("project:".length)),
+    );
+    return sortContainers(matching, sort);
+  }, [snapshot.containers, query, state, sort, project]);
   const choose = (
     container: Container,
     operation: DockerActionRequest["operation"],
@@ -331,6 +357,36 @@ export default function DockerPanel({
               <option value="created">Newest created</option>
             </select>
           </label>
+        </div>
+        <div
+          className="filters"
+          role="group"
+          aria-label="Compose project groups"
+        >
+          <strong>Compose projects</strong>
+          <button
+            type="button"
+            className="button secondary"
+            aria-pressed={project === "all"}
+            onClick={() => setProject("all")}
+          >
+            All · {snapshot.containers.length}
+          </button>
+          {projects.map(([name, count]) => {
+            const key = name ? `project:${name}` : "standalone";
+            return (
+              <button
+                type="button"
+                className="button secondary"
+                aria-pressed={project === key}
+                key={key}
+                onClick={() => setProject(key)}
+              >
+                {name || "Standalone"} · {count}{" "}
+                {count === 1 ? "container" : "containers"}
+              </button>
+            );
+          })}
         </div>
         {actionError && (
           <p role="alert" className="error">

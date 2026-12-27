@@ -49,6 +49,31 @@ func TestServiceAdapterInspectsAndExecutesNarrowJobs(t *testing.T) {
 	}
 }
 
+func TestServiceAdapterAllowsMissingOptionalDescription(t *testing.T) {
+	bus := &fakeServiceBus{props: map[string]any{
+		"Id": "demo.service", "Description": "", "FragmentPath": "/home/test/demo.service", "ActiveState": "inactive",
+	}}
+	adapter := ServiceActionAdapter{OpenUser: func(context.Context) (ServiceActionBus, error) { return bus, nil }}
+	identity, err := adapter.Inspect(context.Background(), "user", "demo.service")
+	if err != nil || identity.Name != "demo.service" || identity.FragmentPath != "/home/test/demo.service" || identity.Description != "" {
+		t.Fatalf("identity=%+v err=%v", identity, err)
+	}
+}
+
+func TestServiceAdapterRejectsMissingRequiredIdentityFields(t *testing.T) {
+	for _, field := range []string{"Id", "FragmentPath", "ActiveState"} {
+		t.Run(field, func(t *testing.T) {
+			props := map[string]any{"Id": "demo.service", "FragmentPath": "/home/test/demo.service", "ActiveState": "inactive"}
+			delete(props, field)
+			bus := &fakeServiceBus{props: props}
+			adapter := ServiceActionAdapter{OpenUser: func(context.Context) (ServiceActionBus, error) { return bus, nil }}
+			if _, err := adapter.Inspect(context.Background(), "user", "demo.service"); err == nil {
+				t.Fatal("incomplete service identity accepted")
+			}
+		})
+	}
+}
+
 func TestServiceAdapterRejectsInvalidTargetAndFailedJob(t *testing.T) {
 	bus := &fakeServiceBus{result: "failed"}
 	adapter := ServiceActionAdapter{OpenUser: func(context.Context) (ServiceActionBus, error) { return bus, nil }}

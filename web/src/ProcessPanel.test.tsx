@@ -40,3 +40,10 @@ it("shows unavailable CPU separately from zero memory", () => {
   expect(html).toContain("dev server");
   expect(html).toContain("student");
 });
+
+it("shows the parent PID supplied by the process inventory", () => {
+  const html = renderToStaticMarkup(
+    <ProcessPanel processes={[{ ...items[0], ppid: 31415 }]} />,
+  );
+  expect(html).toContain("Parent 31415");
+});

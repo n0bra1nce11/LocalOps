@@ -59,7 +59,7 @@ func (a ServiceActionAdapter) Inspect(ctx context.Context, scope, name string) (
 	identity.Description, _ = props["Description"].(string)
 	identity.FragmentPath, _ = props["FragmentPath"].(string)
 	identity.ActiveState, _ = props["ActiveState"].(string)
-	if identity.Name == "" || identity.Description == "" || identity.FragmentPath == "" {
+	if identity.Name == "" || identity.FragmentPath == "" || identity.ActiveState == "" {
 		return ServiceIdentity{}, errors.New("service identity unavailable")
 	}
 	return identity, nil
