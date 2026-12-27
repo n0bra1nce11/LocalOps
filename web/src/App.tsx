@@ -885,7 +885,11 @@ export default function App() {
                   <h2>Machine at a glance</h2>
                   <p>Live readings from this Linux host.</p>
                 </div>
-                <span className="pill">Refreshes every 2 seconds</span>
+                <span className="pill">
+                  Collection interval:{" "}
+                  {settings?.active.collection_interval ??
+                    (settingsError ? "unavailable" : "loading…")}
+                </span>
               </div>
               {system ? (
                 <SystemPanel snapshot={system} />

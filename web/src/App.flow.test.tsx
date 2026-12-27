@@ -14,6 +14,46 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it("shows the active collection interval instead of a fixed refresh claim", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string) => {
+      if (input.endsWith("/session"))
+        return new Response(JSON.stringify({ csrf: "test-csrf" }), {
+          status: 200,
+        });
+      if (input.endsWith("/settings"))
+        return new Response(
+          JSON.stringify({
+            active: { collection_interval: "5s" },
+            saved: { collection_interval: "5s" },
+            restart_required: false,
+          }),
+          { status: 200 },
+        );
+      return new Response("", { status: 503 });
+    }),
+  );
+  render(<App />);
+  expect(await screen.findByText("Collection interval: 5s")).toBeTruthy();
+  expect(screen.queryByText("Refreshes every 2 seconds")).toBeNull();
+});
+
+it("marks collection interval unavailable when settings cannot load", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string) =>
+      input.endsWith("/session")
+        ? new Response(JSON.stringify({ csrf: "test-csrf" }), { status: 200 })
+        : new Response("", { status: 503 }),
+    ),
+  );
+  render(<App />);
+  expect(
+    await screen.findByText("Collection interval: unavailable"),
+  ).toBeTruthy();
+});
+
 it("shows only exact Docker host-port mappings in the local socket table", async () => {
   vi.stubGlobal(
     "fetch",

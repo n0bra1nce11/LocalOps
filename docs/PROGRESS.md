@@ -1,5 +1,7 @@
 # Progress
 
+Latest verified UI increment (2026-12-27): Overview displays the active configured collection interval instead of claiming every host refreshes in two seconds, and reports an unavailable interval if Settings cannot load. Two App flow regressions failed before the fix and passed after it; full Vitest 77/77, lint, format, embedded build and Playwright 6/6 passed. Cold authenticated render was 108 ms. Continue the PRD UI detail review.
+
 Latest verified UI increment (2026-12-27): The System and Overview swap metric now says “Not configured” when swap capacity is zero, while configured but unused swap displays 0%. The regression failed before the change, then passed; full Vitest 75/75, lint, format check, embedded build and Playwright 6/6 passed. Cold authenticated render was 121 ms. No host settings changed. Continue the PRD UI detail review.
 
 Latest verified security increment (2026-12-27): A process-policy review found that a manually allowlisted user-owned `systemd-*` or `dbus-broker` process would pass the name protection check. New policy regressions first invoked the fake signal, then passed after protecting the `systemd-` family (including names truncated by procfs) and `dbus-broker` at request and inspected-identity checks. Full Go tests, management race suite and vet passed; no host process was signaled.

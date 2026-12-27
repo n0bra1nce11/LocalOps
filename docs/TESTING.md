@@ -1,5 +1,7 @@
 # Testing record
 
+Overview interval checkpoint (2026-12-27): Two App flow tests first failed because Overview always claimed a two-second refresh and did not show an unavailable state when Settings failed. It now displays the active collection interval from the authenticated Settings response or “unavailable” on read failure. Focused App flow tests passed 24/24; full Vitest 77/77, ESLint, Prettier, embedded build and Playwright 6/6 passed. Cold authenticated render was 108 ms. No host configuration changed.
+
 Swap-presentation checkpoint (2026-12-27): A frontend regression first failed because a zero-capacity swap device rendered as 0% utilization. System/Overview now show “Not configured” for zero total swap and 0% only when configured swap is unused. Focused rendering tests, full Vitest 75/75, ESLint and Prettier passed. `make e2e` built the embedded binary and passed Playwright 6/6, including accessibility and keyboard checks; cold authenticated render was 121 ms. No host swap setting was changed.
 
 Process-policy checkpoint (2026-12-27): Three new tests first reached a fake signal for manually allowlisted user-owned `systemd-journal`, `systemd-resolve` and `dbus-broker` identities. `ProcessPolicy` now denies the `systemd-` family and `dbus-broker` before lookup and again after identity validation. Targeted tests passed three repeats; full Go tests, management race suite and vet passed. No host process was signaled.
