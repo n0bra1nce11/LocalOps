@@ -2,6 +2,8 @@
 
 No Version 1 release exists yet. The current development build supports manual and optional systemd user-service execution. It runs as the current user and defaults to `127.0.0.1:9876`.
 
+The manual layout and embedded serving can be checked with `make integration-install`. It builds the binary, installs it and a copy of the unit in a temporary home, verifies permissions and a temporary unit whose `ExecStart` points to the temporary executable, initializes and logs into a disposable loopback instance, then shuts it down. It never enables a real user service or modifies the normal home directory.
+
 ## Build and first run
 
 Install Go 1.26+, Node 20.19+, and npm. From the repository root:
