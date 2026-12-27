@@ -45,6 +45,7 @@ def main() -> int:
     env.update(GOTOOLCHAIN="local", GOCACHE="/tmp/localops-go-cache", CGO_ENABLED="0")
     with tempfile.TemporaryDirectory(prefix="localops-docker-action-") as name:
         root = Path(name)
+        (root / ".localops-fixture").write_text("private-userns\n")
         for directory in ("empty-run", "data", "exec", "docker-config"):
             (root / directory).mkdir()
         (root / "hold.go").write_text(
@@ -86,6 +87,7 @@ container_id=$(docker --host "unix://$1/docker.sock" create --name localops-prob
   --network none --security-opt apparmor=unconfined localops-probe:temp)
 export LOCALOPS_DISPOSABLE_DOCKER_ROOT="$1"
 export LOCALOPS_DISPOSABLE_DOCKER_ID="$container_id"
+export LOCALOPS_DISPOSABLE_DOCKER_FIXTURE=1
 "$1/management.test" -test.run='^TestDockerPolicyWithPrivateDaemon$' -test.v
 '''
         command = [

@@ -20,7 +20,8 @@
 - Added default-off, allowlisted process termination, Docker start/stop/restart, and systemd start/stop/restart with identity checks, typed confirmation, OS permission enforcement, CSRF and audit outcomes.
 - Added owner-only config and SQLite state, configurable retention, protected settings, module availability controls, and optional systemd user-service packaging.
 - Added Go, Vitest and Playwright coverage, lint and format gates, race and vet checks, reproducible embedded builds, and disposable benchmarks.
-- Exercised process termination against a test-owned child and Docker start/stop against a daemon confined to private namespaces; real Docker restart and systemd manager integration remain release review items.
+- Exercised process termination against a test-owned child and Docker start/stop against a daemon confined to private namespaces. Later, a disposable Kali VM verified Docker start/restart/stop on a private daemon and user-systemd start/restart/stop on a temporary unit.
+- Measured idle backend use for 60 seconds on a quiet disposable Kali VM: 0.067% of one core and 18.24 MiB sampled peak RSS.
 - Enforced hard JSON body limits on login, Settings writes and management actions after regression tests exposed acceptance of oversized trailing bodies.
 - Protected user-owned `systemd-*` and `dbus-broker` processes from dashboard termination even if their names are manually allowlisted.
 - Distinguished an unconfigured swap device from a measured zero-percent swap usage in the System and Overview panels.
