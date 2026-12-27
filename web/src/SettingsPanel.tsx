@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { version } from "../package.json";
 
 export type SettingsValues = {
   listen: string;
@@ -231,6 +232,23 @@ export default function SettingsPanel({
           : "empty (actions disabled)"}
         . Edit the protected TOML file to change it, then restart.
       </p>
+      <div className="settings-about">
+        <h2>About LocalOps</h2>
+        <dl className="detail-grid">
+          <div>
+            <dt>Dashboard version</dt>
+            <dd>{version}</dd>
+          </div>
+          <div>
+            <dt>Interface</dt>
+            <dd>Local web dashboard</dd>
+          </div>
+          <div>
+            <dt>History storage</dt>
+            <dd>Local SQLite database</dd>
+          </div>
+        </dl>
+      </div>
     </section>
   );
 }
