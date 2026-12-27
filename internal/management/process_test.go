@@ -48,6 +48,26 @@ func TestProcessTerminationPolicyBlocksProtectedAndForeignTargets(t *testing.T) 
 	}
 }
 
+func TestProcessTerminationPolicyBlocksUserOwnedSessionInfrastructure(t *testing.T) {
+	for _, name := range []string{"systemd-journal", "systemd-resolve", "dbus-broker"} {
+		t.Run(name, func(t *testing.T) {
+			identity := ProcessIdentity{PID: 4500, PPID: 4000, UID: 1000, Name: name, StartTicks: 123}
+			policy := ProcessPolicy{
+				CurrentUID: 1000, SelfPID: 5000, AllowedNames: map[string]bool{name: true},
+				Lookup: func(context.Context, int) (ProcessIdentity, error) { return identity, nil },
+				Terminate: func(context.Context, ProcessIdentity) error {
+					t.Fatal("session infrastructure signaled")
+					return nil
+				},
+			}
+			request := ProcessRequest{PID: 4500, ExpectedName: name, ExpectedStartTicks: 123, Confirmation: "TERMINATE 4500"}
+			if err := policy.Execute(context.Background(), request); err == nil {
+				t.Fatal("protected session process accepted")
+			}
+		})
+	}
+}
+
 func TestProcessTerminationPolicyFailsClosedOnLookupOrSignalError(t *testing.T) {
 	policy := ProcessPolicy{CurrentUID: 1000, SelfPID: 5000, AllowedNames: map[string]bool{"vite": true}, Lookup: func(context.Context, int) (ProcessIdentity, error) {
 		return ProcessIdentity{}, errors.New("permission denied")
