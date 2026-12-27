@@ -9,9 +9,9 @@ permissions:
 
 jobs:
   verify:
-    # Playwright 1.55.1 has Chromium binaries/dependencies for 24.04; the
-    # ubuntu-latest runner selected 26.04 and failed before browser tests.
-    runs-on: ubuntu-24.04
+    # Playwright 1.55.1 supports 22.04, where its bundled Chromium can use
+    # the user-namespace sandbox. Ubuntu 24.04's AppArmor policy blocked it.
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6

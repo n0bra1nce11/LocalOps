@@ -1,5 +1,9 @@
 # Architectural decisions
 
+## ADR-018 — sandboxed Chromium on a supported CI runner
+
+Keep Playwright's `chromiumSandbox: true` for browser tests. The private Ubuntu 24.04 run downloaded Chromium but all six tests failed at launch because the runner's AppArmor user-namespace policy denied the browser sandbox. Select GitHub's Ubuntu 22.04 runner, for which Playwright 1.55.1 provides a Chromium build and Ubuntu's newer unprivileged user-namespace restriction is absent by default. Do not use `--no-sandbox`, disable AppArmor, or weaken runner kernel policy. Recheck this choice when changing Playwright or the runner image; a successful hosted run is still required.
+
 ## ADR-017 — GPL-3.0-only project license
 
 The project owner selected GPL-3.0-only on 2026-12-27. Add the unmodified GPL version 3 text at repository root, identify the project code with the SPDX expression `GPL-3.0-only`, and include the license in local candidate bundles. Third-party dependencies remain under their own licenses. Before public binary distribution, make the matching corresponding source available and complete a dependency-license and ownership review. This decision does not authorize publication.
