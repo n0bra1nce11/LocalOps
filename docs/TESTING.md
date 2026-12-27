@@ -1,5 +1,7 @@
 # Testing record
 
+Notice-bearing candidate archive check: On committed `4950c5a`, two consecutive `make package-candidate GO=/usr/lib/go-1.26/bin/go` runs gave the same archive SHA256 `c5e1c59221c1defa0350ac51594fe0f65db80b4bc233c917e64713aaef9e9e10`. `sha256sum -c` passed. A tar inspection found nine bounded regular-file paths, including bytes identical to source `LICENSE`, `THIRD_PARTY_NOTICES.txt` and `bin/localops`. The release bundle remains local and unpublished.
+
 Third-party notice validation: `make check-notices GO=/usr/lib/go-1.26/bin/go` regenerated and matched the committed 290,408-byte notice text. It contains 25 Go runtime modules (plus the go-systemd NOTICE), 45 npm package/version pairs, 13 vendored D3 license texts and the quickselect attribution. A Python syntax compile and `git diff --check` passed. Full `make test GO=/usr/lib/go-1.26/bin/go` passed Go packages, Vitest 81/81, ESLint and Prettier. The final candidate archive must still be built from a committed tree and inspected for the notice file.
 
 Successful private GitHub CI evidence: The owner supplied a screenshot of run #33 at commit `639bbb6` showing status **Success**, job `verify` green, and Vitest 81/81. `.github/workflows/ci.yml` has no `continue-on-error`; its final step is the six-test Playwright E2E suite, so the job status supports a passed hosted workflow. The screenshot does not provide detailed per-step logs or browser timing. This closes the remote CI status gate for that commit, not later commits.

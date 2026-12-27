@@ -1,5 +1,9 @@
 # Benchmarks
 
+## Notice-bearing artifact repeatability, 2026-12-27
+
+From committed tree `4950c5a`, two consecutive `make package-candidate GO=/usr/lib/go-1.26/bin/go` runs produced the identical local Linux amd64 candidate archive SHA256 `c5e1c59221c1defa0350ac51594fe0f65db80b4bc233c917e64713aaef9e9e10`. The archive has nine bounded entries, including full third-party notices. Its executable, project license and notice text were byte-identical to the built/source files. This is repeatability on one local toolchain, not a cross-distribution or cross-toolchain guarantee.
+
 Targets: backend idle CPU below 1%, backend idle RSS below 50 MB where practical, initial local dashboard load below 2 seconds, 2-second default refresh and 7-day history. These are engineering targets; one observation is not a sustained guarantee.
 
 ## Baseline, 2026-12-24
