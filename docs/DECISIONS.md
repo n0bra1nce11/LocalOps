@@ -61,3 +61,7 @@ Four simultaneous streams previously called the system collector four times per 
 ## ADR-015 — frontend lint and formatting gates
 
 Use project-local ESLint 9 with `typescript-eslint` recommended rules and Prettier 3 for the React/TypeScript source and browser tests. The current Node 20.20.2 development and CI runtime is supported by this dependency set. ESLint 10's current transitive cache dependencies declare Node 22 or newer, so upgrading ESLint requires a coordinated Node upgrade. Pin versions in `package-lock.json`, run lint and formatting checks through `make test`, and keep generated `web/dist` assets outside these checks. The one-time Prettier change is mechanical; behavior is verified by the existing TypeScript, unit and browser suites.
+
+## ADR-016 — patched Go dependencies and CI toolchain
+
+The Docker SDK transitively imports OpenTelemetry tracing. Official `govulncheck` identified reachable GO-2026-6974 symbols at 1.35.0, so pin the fixed OpenTelemetry core, trace and metric modules at 1.47.0. The repeated source scan found zero affected vulnerabilities on Go 1.26.12. `go mod tidy` records a minimum `go 1.26.0`; CI selects the `1.26` minor line through `setup-go` so it receives a current patch release rather than freezing at the minimum patch. CI also runs pinned `govulncheck@v1.11.0` against source. A Windows-only x/sys module advisory remains outside the Linux import graph. Recheck dependencies during release validation.

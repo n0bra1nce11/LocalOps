@@ -19,3 +19,4 @@
 - Protected user-owned `systemd-*` and `dbus-broker` processes from dashboard termination even if their names are manually allowlisted.
 - Distinguished an unconfigured swap device from a measured zero-percent swap usage in the System and Overview panels.
 - Replaced Overview's fixed two-second claim with the active collection interval and an explicit unavailable state when Settings cannot be read.
+- Updated transitive OpenTelemetry modules to 1.47.0 after the Go vulnerability scanner found a reachable trace advisory; the repeat source scan reported no affected vulnerabilities.
