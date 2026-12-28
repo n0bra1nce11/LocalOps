@@ -23,7 +23,7 @@ Reviewed 2026-12-28 against the committed source at `c897e03`. This is a source 
 - Config and credential reads check file type/mode before opening. A same-UID actor able to replace files in the private state directory can race those checks; this is within that actor's existing state ownership. The application is not a privilege boundary against its own Unix account.
 - A systemd unit can change between D-Bus inspect and action by name. The allowlist and OS authorization still apply; the identity check does not make that transaction atomic.
 - A storage failure after a management operation can prevent the outcome audit record, even though the server logs the audit failure. Pre-action audit must succeed before action execution.
-- The owner deferred the manual keyboard/screen-reader pass. Native Debian user-systemd host validation and hosted CI subsequently passed; the owner-deferred accessibility pass remains a release gate, not a finding from this review.
+- The owner reported a manual keyboard pass and requested another screen-reader pass. Native Debian user-systemd host validation and hosted CI subsequently passed; the repeat screen-reader pass remains a release gate, not a finding from this review.
 
 ## Verification record
 
