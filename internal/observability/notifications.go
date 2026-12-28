@@ -35,7 +35,7 @@ func (n DesktopNotifier) Notify(ctx context.Context, a Alert) error {
 	return send(ctx, "LocalOps alert", body)
 }
 func SendSessionNotification(ctx context.Context, title, body string) error {
-	conn, err := dbus.SessionBusPrivate()
+	conn, err := dbus.SessionBusPrivateNoAutoStartup()
 	if err != nil {
 		return err
 	}

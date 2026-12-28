@@ -2,7 +2,7 @@
 
 ## ADR-021 — Local post-Version 1 observations
 
-Use one in-process sampler for opt-in disk/service/container alert rules and service/container change detection, plus an independent local procfs port-baseline sampler. Persist only normalized transitions in the protected SQLite event store. Require two successful samples for alert firing/clearing and new-port detection; retain active episodes separately from prunable event history. Desktop notifications use the current unprivileged user session D-Bus `org.freedesktop.Notifications.Notify` interface after explicit opt-in, with generic text and a ten-minute in-process cooldown. This keeps detection active without a browser tab and avoids multiple-tab notification duplication. Absent integrations preserve prior state. Docker restart checks inspect at most 64 containers per sample to bound work.
+Use one in-process sampler for opt-in disk/service/container alert rules and service/container change detection, plus an independent local procfs port-baseline sampler. Persist only normalized transitions in the protected SQLite event store. Require two successful samples for alert firing/clearing and new-port detection; retain active episodes separately from prunable event history. Desktop notifications use the current unprivileged user session D-Bus `org.freedesktop.Notifications.Notify` interface after explicit opt-in, using a no-autostart bus connection, with generic text and a ten-minute in-process cooldown. This keeps detection active without a browser tab and avoids multiple-tab notification duplication. Absent integrations preserve prior state. Docker restart checks inspect at most 64 containers per sample to bound work.
 
 ## ADR-020 — Console dashboard presentation
 
