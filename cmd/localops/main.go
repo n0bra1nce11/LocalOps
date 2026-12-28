@@ -203,10 +203,18 @@ func main() {
 	}
 	alertController := &observability.AlertController{Rules: alertRules, SaveRules: dataStore.SaveAlertRules, SaveAck: dataStore.AcknowledgeAlert}
 	alertController.Monitor = &observability.AlertMonitor{Engine: alertEngine, Save: dataStore.SaveAlertTransition,
-		Notify: func(ctx context.Context, alert observability.Alert) error {
-			if !alertController.Rules.Desktop {
-				return nil
+		Enabled: func() bool { return alertController.Rules.Desktop },
+		Permit: func(ctx context.Context, at time.Time, alert observability.Alert) (bool, error) {
+			allowed, err := dataStore.PermitAlertNotice(ctx, at, alert.Rule, alert.Target, 10*time.Minute)
+			if err != nil {
+				alertController.DesktopStatus = "unavailable"
+				log.Warn("notification cooldown unavailable", "error", err)
+			} else if !allowed {
+				alertController.DesktopStatus = "cooldown"
 			}
+			return allowed, err
+		},
+		Notify: func(ctx context.Context, alert observability.Alert) error {
 			err := (observability.DesktopNotifier{}).Notify(ctx, alert)
 			if err != nil {
 				alertController.DesktopStatus = "unavailable"

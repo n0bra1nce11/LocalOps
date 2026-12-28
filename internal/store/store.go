@@ -91,7 +91,8 @@ func Open(path string) (*Store, error) {
 		`CREATE TABLE IF NOT EXISTS port_baseline_bindings (protocol TEXT NOT NULL, family TEXT NOT NULL, address TEXT NOT NULL, port INTEGER NOT NULL, binding TEXT NOT NULL, PRIMARY KEY(protocol,family,address,port))`,
 		`CREATE TABLE IF NOT EXISTS alert_rules (id INTEGER PRIMARY KEY CHECK(id=1), disk_high INTEGER NOT NULL, service_failed INTEGER NOT NULL, container_unhealthy INTEGER NOT NULL, desktop INTEGER NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS alert_state (rule TEXT NOT NULL, target TEXT NOT NULL, acknowledged INTEGER NOT NULL DEFAULT 0, fired_at_ms INTEGER NOT NULL, PRIMARY KEY(rule,target))`,
-		`PRAGMA user_version=4`,
+		`CREATE TABLE IF NOT EXISTS alert_notice (rule TEXT NOT NULL, target TEXT NOT NULL, sent_at_ms INTEGER NOT NULL, PRIMARY KEY(rule,target))`,
+		`PRAGMA user_version=5`,
 	} {
 		if _, err := db.ExecContext(ctx, statement); err != nil {
 			db.Close()
@@ -253,6 +254,9 @@ func (s *Store) Prune(ctx context.Context, before time.Time) error {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE at_ms<?", before.UnixMilli()); err != nil {
 			return err
 		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM alert_notice WHERE sent_at_ms<?`, before.UnixMilli()); err != nil {
+		return err
 	}
 	return tx.Commit()
 }

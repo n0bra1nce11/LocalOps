@@ -92,3 +92,18 @@ it("keeps an unsaved alert rule draft during a background refresh", () => {
     (screen.getByLabelText("Disk usage above 90%") as HTMLInputElement).checked,
   ).toBe(true);
 });
+
+it("shows when desktop delivery is cooling down", () => {
+  const view: AlertView = {
+    rules: {
+      disk_high: true,
+      service_failed: false,
+      container_unhealthy: false,
+      desktop: true,
+    },
+    active: [],
+    desktop_status: "cooldown",
+  };
+  render(<AlertPanel view={view} editable onSave={vi.fn(async () => {})} />);
+  expect(screen.getByText(/Desktop delivery: cooldown/)).toBeTruthy();
+});

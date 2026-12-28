@@ -99,3 +99,25 @@ func TestAlertMonitorPrunesExpiredCooldownEntries(t *testing.T) {
 		t.Fatalf("old cooldown entries=%d", len(m.lastNotice))
 	}
 }
+
+func TestDisabledDesktopDeliveryDoesNotConsumePermit(t *testing.T) {
+	permits := 0
+	notices := 0
+	m := &AlertMonitor{Engine: NewAlertEngine(), Save: func(context.Context, time.Time, Alert) error { return nil }, Enabled: func() bool { return false }, Permit: func(context.Context, time.Time, Alert) (bool, error) { permits++; return true, nil }, Notify: func(context.Context, Alert) error { notices++; return nil }}
+	bad := []Condition{{Rule: "disk_high", Target: "/", Value: 95, Available: true}}
+	m.Tick(context.Background(), bad)
+	m.Tick(context.Background(), bad)
+	if permits != 0 || notices != 0 {
+		t.Fatalf("off delivery permits=%d notices=%d", permits, notices)
+	}
+}
+func TestDeniedPersistentPermitSuppressesDelivery(t *testing.T) {
+	notices := 0
+	m := &AlertMonitor{Engine: NewAlertEngine(), Save: func(context.Context, time.Time, Alert) error { return nil }, Permit: func(context.Context, time.Time, Alert) (bool, error) { return false, nil }, Notify: func(context.Context, Alert) error { notices++; return nil }}
+	bad := []Condition{{Rule: "disk_high", Target: "/", Value: 95, Available: true}}
+	m.Tick(context.Background(), bad)
+	m.Tick(context.Background(), bad)
+	if notices != 0 || len(m.Engine.Active()) != 1 {
+		t.Fatalf("notice=%d active=%d", notices, len(m.Engine.Active()))
+	}
+}

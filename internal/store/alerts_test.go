@@ -74,3 +74,52 @@ func TestDisabledRuleRemovesPersistedEpisode(t *testing.T) {
 		t.Fatalf("disabled episode: %+v %v", active, err)
 	}
 }
+
+func TestAlertNotificationCooldownPersistsAcrossRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state", "db.sqlite")
+	ctx := context.Background()
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Now().UTC()
+	allowed, err := s.PermitAlertNotice(ctx, at, "service_failed", "user/demo.service", 10*time.Minute)
+	if err != nil || !allowed {
+		t.Fatalf("initial permit=%v %v", allowed, err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	allowed, err = s.PermitAlertNotice(ctx, at.Add(time.Minute), "service_failed", "user/demo.service", 10*time.Minute)
+	if err != nil || allowed {
+		t.Fatalf("duplicate permit=%v %v", allowed, err)
+	}
+	allowed, err = s.PermitAlertNotice(ctx, at.Add(11*time.Minute), "service_failed", "user/demo.service", 10*time.Minute)
+	if err != nil || !allowed {
+		t.Fatalf("expired permit=%v %v", allowed, err)
+	}
+}
+
+func TestPruneRemovesExpiredNoticeCooldown(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "state", "db.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ctx := context.Background()
+	at := time.Now().UTC()
+	if allowed, err := s.PermitAlertNotice(ctx, at, "disk_high", "/", 10*time.Minute); err != nil || !allowed {
+		t.Fatalf("first permit %v %v", allowed, err)
+	}
+	if err := s.Prune(ctx, at.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if allowed, err := s.PermitAlertNotice(ctx, at.Add(2*time.Minute), "disk_high", "/", 10*time.Minute); err != nil || !allowed {
+		t.Fatalf("pruned permit %v %v", allowed, err)
+	}
+}

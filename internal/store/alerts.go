@@ -106,3 +106,21 @@ func (s *Store) AcknowledgeAlert(ctx context.Context, rule, target string) error
 	}
 	return nil
 }
+
+// PermitAlertNotice records an attempted delivery before the session bus call.
+// A failed delivery remains cooled down so an unavailable desktop cannot flood
+// repeated attempts or notifications after a process restart.
+func (s *Store) PermitAlertNotice(ctx context.Context, at time.Time, rule, target string, cooldown time.Duration) (bool, error) {
+	if at.IsZero() || !validAlertTarget(rule, target) || cooldown < time.Minute || cooldown > 24*time.Hour {
+		return false, errors.New("invalid notification permit")
+	}
+	result, err := s.db.ExecContext(ctx, `INSERT INTO alert_notice(rule,target,sent_at_ms) VALUES(?,?,?) ON CONFLICT(rule,target) DO UPDATE SET sent_at_ms=excluded.sent_at_ms WHERE alert_notice.sent_at_ms<=?`, rule, target, at.UnixMilli(), at.Add(-cooldown).UnixMilli())
+	if err != nil {
+		return false, err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return affected == 1, nil
+}
