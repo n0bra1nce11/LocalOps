@@ -1,5 +1,9 @@
 # Architectural decisions
 
+## ADR-021 — Local post-Version 1 observations
+
+Use one in-process sampler for opt-in disk/service/container alert rules and service/container change detection, plus an independent local procfs port-baseline sampler. Persist only normalized transitions in the protected SQLite event store. Require two successful samples for alert firing/clearing and new-port detection; retain active episodes separately from prunable event history. Desktop notifications use the current unprivileged user session D-Bus `org.freedesktop.Notifications.Notify` interface after explicit opt-in, using a no-autostart bus connection, with generic text and a ten-minute SQLite-persisted cooldown. This keeps detection active without a browser tab and avoids multiple-tab notification duplication. Absent integrations preserve prior state. Docker restart checks inspect at most 64 containers per sample to bound work.
+
 ## ADR-020 — Console dashboard presentation
 
 Adopt the owner's Console-theme UI from the separate `LocalOps-console` clone while retaining the existing REST contracts, local collectors, authentication and controlled action policies. The interface uses bordered panes, segmented meters, a responsive top navigation and dark/light terminal-inspired palettes. Bundle pinned `@fontsource/jetbrains-mono` 5.2.8 (OFL-1.1) in the embedded frontend so fonts work offline; remove the unused Lucide dependency. A keyboard skip link bypasses the ten-item navigation, and narrow screens place storage values below their meters to prevent clipping. The top navigation replaces the earlier collapsible sidebar at the owner's request. Manual assistive-technology testing of this revision is a release gate.

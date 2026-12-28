@@ -8,6 +8,9 @@ import {
   type Socket,
   type SystemSnapshot,
 } from "./components";
+import ChangeTimeline, { type ChangeEvent } from "./ChangeTimeline";
+import AlertPanel, { type AlertView, type AlertRules } from "./AlertPanel";
+import PortBaselinePanel, { type PortBaselineView } from "./PortBaselinePanel";
 import ProcessPanel, {
   type Process,
   type ProcessActionRequest,
@@ -290,6 +293,14 @@ export default function App() {
   const [system, setSystem] = useState<SystemSnapshot | null>(null);
   const [sockets, setSockets] = useState<Socket[]>([]);
   const [portsLoaded, setPortsLoaded] = useState(false);
+  const [portBaseline, setPortBaseline] = useState<PortBaselineView | null>(
+    null,
+  );
+  const [portBaselineError, setPortBaselineError] = useState("");
+  const [alerts, setAlerts] = useState<AlertView | null>(null);
+  const [alertsError, setAlertsError] = useState("");
+  const [timeline, setTimeline] = useState<ChangeEvent[]>([]);
+  const [timelineError, setTimelineError] = useState("");
   const [processes, setProcesses] = useState<Process[]>([]);
   const [processesLoaded, setProcessesLoaded] = useState(false);
   const [mounts, setMounts] = useState<Mount[]>([]);
@@ -380,6 +391,44 @@ export default function App() {
         }
       } catch {
         if (active) setPortsError("Port inventory is unavailable.");
+      }
+    };
+    const loadPortBaseline = async () => {
+      if (disabledRef.current.has("Ports")) return;
+      try {
+        const value = await readJSON<PortBaselineView>(
+          "/api/v1/ports/baseline",
+        );
+        if (active) {
+          setPortBaseline(value);
+          setPortBaselineError("");
+        }
+      } catch {
+        if (active) setPortBaselineError("Port baseline unavailable.");
+      }
+    };
+    const loadAlerts = async () => {
+      try {
+        const value = await readJSON<AlertView>("/api/v1/alerts");
+        if (active) {
+          setAlerts(value);
+          setAlertsError("");
+        }
+      } catch {
+        if (active) setAlertsError("Alerts unavailable.");
+      }
+    };
+    const loadTimeline = async () => {
+      try {
+        const value = await readJSON<ChangeEvent[]>(
+          "/api/v1/timeline?hours=168&limit=100",
+        );
+        if (active) {
+          setTimeline(value);
+          setTimelineError("");
+        }
+      } catch {
+        if (active) setTimelineError("Change timeline unavailable.");
       }
     };
     const loadProcesses = async () => {
@@ -502,6 +551,9 @@ export default function App() {
     };
     void loadSystem();
     void loadPorts();
+    void loadPortBaseline();
+    void loadAlerts();
+    void loadTimeline();
     void loadProcesses();
     void loadStorage();
     void loadNetwork();
@@ -540,6 +592,15 @@ export default function App() {
     const portsTimer = window.setInterval(() => {
       void loadPorts();
     }, 5000);
+    const baselineTimer = window.setInterval(() => {
+      void loadPortBaseline();
+    }, 15000);
+    const alertsTimer = window.setInterval(() => {
+      void loadAlerts();
+    }, 30000);
+    const timelineTimer = window.setInterval(() => {
+      void loadTimeline();
+    }, 30000);
     const processTimer = window.setInterval(() => {
       void loadProcesses();
     }, 5000);
@@ -563,6 +624,9 @@ export default function App() {
       stream?.close();
       if (systemTimer !== undefined) window.clearInterval(systemTimer);
       window.clearInterval(portsTimer);
+      window.clearInterval(baselineTimer);
+      window.clearInterval(alertsTimer);
+      window.clearInterval(timelineTimer);
       window.clearInterval(processTimer);
       window.clearInterval(storageTimer);
       window.clearInterval(networkTimer);
@@ -607,6 +671,12 @@ export default function App() {
       setSystem(null);
       setSockets([]);
       setPortsLoaded(false);
+      setPortBaseline(null);
+      setPortBaselineError("");
+      setAlerts(null);
+      setAlertsError("");
+      setTimeline([]);
+      setTimelineError("");
       setProcesses([]);
       setProcessesLoaded(false);
       setMounts([]);
@@ -621,6 +691,33 @@ export default function App() {
     } catch {
       setSignOutError("Sign out failed. Try again.");
     }
+  };
+  const savePortBaseline = async () => {
+    const value = await readJSON<PortBaselineView>("/api/v1/ports/baseline", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+      body: JSON.stringify({ confirmation: "SAVE PORT BASELINE" }),
+    });
+    setPortBaseline(value);
+    setPortBaselineError("");
+  };
+  const saveAlertRules = async (rules: AlertRules) => {
+    const value = await readJSON<AlertView>("/api/v1/alerts/rules", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+      body: JSON.stringify(rules),
+    });
+    setAlerts(value);
+    setAlertsError("");
+  };
+  const acknowledgeAlert = async (rule: string, target: string) => {
+    const value = await readJSON<AlertView>("/api/v1/alerts/acknowledge", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+      body: JSON.stringify({ rule, target }),
+    });
+    setAlerts(value);
+    setAlertsError("");
   };
   const saveSettings = async (
     values: SettingsValues,
@@ -795,10 +892,17 @@ export default function App() {
     />
   );
   const chart = (
-    <HistoryChart
-      points={history}
-      memoryTotalBytes={system?.memory_total_bytes ?? null}
-    />
+    <>
+      <HistoryChart
+        points={history}
+        memoryTotalBytes={system?.memory_total_bytes ?? null}
+      />
+      <ChangeTimeline
+        events={timeline}
+        error={timelineError}
+        onNavigate={(target) => setPage(target as Page)}
+      />
+    </>
   );
   const otherTheme = theme === "dark" ? "light" : "dark";
   return (
@@ -860,6 +964,11 @@ export default function App() {
         <div className="content">
           {page === "Overview" && (
             <>
+              <AlertPanel
+                view={alerts}
+                error={alertsError}
+                onAcknowledge={acknowledgeAlert}
+              />
               {system ? (
                 <SystemPanel
                   snapshot={system}
@@ -896,6 +1005,11 @@ export default function App() {
                   points={history}
                   memoryTotalBytes={system.memory_total_bytes}
                 />
+                <ChangeTimeline
+                  events={timeline}
+                  error={timelineError}
+                  onNavigate={(target) => setPage(target as Page)}
+                />
               </>
             ) : (
               <div className="empty">
@@ -909,6 +1023,11 @@ export default function App() {
                   {portsError}
                 </p>
               )}
+              <PortBaselinePanel
+                view={portBaseline}
+                error={portBaselineError}
+                onSave={savePortBaseline}
+              />
               <PortsPanel sockets={sockets} docker={docker} />
             </>
           )}
@@ -1026,6 +1145,13 @@ export default function App() {
           )}
           {page === "Settings" && (
             <>
+              <AlertPanel
+                view={alerts}
+                error={alertsError}
+                editable
+                onSave={saveAlertRules}
+                onAcknowledge={acknowledgeAlert}
+              />
               {settings ? (
                 <SettingsPanel view={settings} onSave={saveSettings} />
               ) : (

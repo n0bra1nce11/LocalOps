@@ -23,6 +23,16 @@ LocalOps runs as an unprivileged user and serves a React interface from a single
 
 The Console interface has responsive top navigation, dark and light themes, searchable tables, status indicators, live charts and a keyboard skip link. Unavailable metrics are shown as unavailable rather than as zero. Production mode has no simulated data.
 
+## Observability preview on `feature/observability-11`
+
+This branch adds three post-Version 1 features:
+
+- On **Ports**, review the local listening inventory and choose **Save port baseline**. Type `SAVE PORT BASELINE` to confirm. A new TCP/UDP binding appears after two successful 15-second observations. Wildcard and other non-loopback bindings are labeled as local observations, not confirmed external reachability.
+- On **Settings**, opt in to disk usage (fires at 90%, clears below 85%), failed-service and unhealthy-container alerts. The **Overview** shows active alerts and lets you acknowledge an episode. The desktop notification switch is separate and off by default; it requires an existing user session D-Bus notification service. A missing desktop session is shown as unavailable and does not affect monitoring.
+- On **Overview** and **System**, **What changed?** lists new ports, service failures/recoveries, and observed container restarts/health transitions beside CPU and memory history. Nearby events are correlations, not proof of cause. The list links to the relevant module.
+
+All monitoring remains local and unprivileged. Rules, active alert episodes, notification cooldowns and the port baseline are stored in the protected SQLite state. See the [observability design](docs/POST_V1_OBSERVABILITY.md) and [API](docs/API.md). This branch has local test evidence; it is not a published Version 1 release.
+
 ## Requirements
 
 - Linux, initially tested with Kali and Debian-based distributions on amd64.

@@ -20,6 +20,8 @@ func moduleDisabled(cfg config.Config, name string) bool {
 func applyDisabledModules(cfg config.Config, sources *httpapi.Sources) {
 	if moduleDisabled(cfg, "Ports") {
 		sources.Ports = nil
+		sources.PortBaselineRead = nil
+		sources.PortBaselineSave = nil
 	}
 	if moduleDisabled(cfg, "Processes") {
 		sources.Processes = nil
