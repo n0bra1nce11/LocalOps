@@ -1,6 +1,8 @@
 # Version 1 security review
 
-Reviewed 2026-12-28 against the committed source at `c897e03`. This is a source and test-evidence review of the local web application and its supported management paths. It does not claim a penetration test or a manual screen-reader review.
+Reviewed 2026-12-28 against the committed backend source at `c897e03`, with a frontend addendum for Console UI commit `39d4948`. This is a source and test-evidence review of the local web application and its supported management paths. It does not claim a penetration test or manual screen-reader review of the new UI.
+
+Console addendum: The redesign retains the same-origin authenticated fetch wrapper, CSRF headers on settings/actions, the explicit `localhost` HTTP link with `noopener noreferrer`, and theme-only localStorage use. A source search found no raw HTML insertion or dynamic code evaluation in the revised React tree. The bundled font adds no network fetch; `make check-notices` and a production npm audit passed. All six embedded Playwright checks, including automated accessibility scans and the keyboard journey, passed. No new critical/high issue was identified in this frontend review. The owner's Orca report covered the preceding UI; repeat it on this revision.
 
 ## Scope and results
 
