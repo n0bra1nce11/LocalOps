@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   filterSockets,
   formatBytes,
+  formatUptime,
   SystemPanel,
   type SystemSnapshot,
   type Socket,
@@ -46,6 +47,12 @@ describe("system presentation", () => {
   it("formats binary bytes without hiding zero", () => {
     expect(formatBytes(0)).toBe("0 B");
     expect(formatBytes(1024 * 1024 * 1024)).toBe("1.0 GiB");
+  });
+
+  it("rounds fractional transfer rates and formats long uptimes", () => {
+    expect(formatBytes(103.95467134521995)).toBe("104 B");
+    expect(formatUptime(385320)).toBe("4d 11h 2m");
+    expect(formatUptime(3600)).toBe("1h 0m");
   });
 
   it("shows per-core readings and CPU model", () => {

@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { version } from "../package.json";
+import { Pane } from "./ui";
 
 export type SettingsValues = {
   listen: string;
@@ -92,163 +93,186 @@ export default function SettingsPanel({
         )
         .join(","),
     });
+  const field = (
+    id: string,
+    label: string,
+    key: "listen" | "collection_interval" | "history_retention",
+    hint: string,
+  ) => (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <input
+        id={id}
+        value={draft[key]}
+        aria-describedby={`${id}-hint`}
+        onChange={(event) => setDraft({ ...draft, [key]: event.target.value })}
+        required
+      />
+      <small id={`${id}-hint`}>{hint}</small>
+    </div>
+  );
+  const allowlists = [
+    {
+      label: "processes",
+      items: view.active_process_termination_allowlist,
+      show: (items: string[]) => items.join(", "),
+    },
+    {
+      label: "containers",
+      items: view.active_docker_lifecycle_allowlist,
+      show: (items: string[]) => `${items.length} container IDs`,
+    },
+    {
+      label: "services",
+      items: view.active_service_lifecycle_allowlist,
+      show: (items: string[]) => `${items.length} service targets`,
+    },
+  ];
   return (
-    <section className="panel">
-      <div className="panel-heading">
-        <div>
-          <h2>Application settings</h2>
-          <p>Changes are stored in a protected local TOML file.</p>
-        </div>
-      </div>
-      {current.restart_required && (
-        <p role="status" className="badge warn">
-          Restart LocalOps to apply saved settings.
-        </p>
-      )}
-      <p>
-        Active: {current.active.listen} · refresh{" "}
-        {current.active.collection_interval} · history{" "}
-        {current.active.history_retention}
-      </p>
+    <>
       <form onSubmit={(event) => void save(event)} className="settings-form">
-        <label htmlFor="settings-listen">Listening address</label>
-        <input
-          id="settings-listen"
-          value={draft.listen}
-          onChange={(event) =>
-            setDraft({ ...draft, listen: event.target.value })
-          }
-          required
-        />
-        <small>
-          Numeric loopback address and port, such as 127.0.0.1:9876.
-        </small>
-        <label htmlFor="settings-interval">Collection interval</label>
-        <input
-          id="settings-interval"
-          value={draft.collection_interval}
-          onChange={(event) =>
-            setDraft({ ...draft, collection_interval: event.target.value })
-          }
-          required
-        />
-        <small>1s to 1m.</small>
-        <label htmlFor="settings-retention">History retention</label>
-        <input
-          id="settings-retention"
-          value={draft.history_retention}
-          onChange={(event) =>
-            setDraft({ ...draft, history_retention: event.target.value })
-          }
-          required
-        />
-        <small>1h to 720h.</small>
-        <label htmlFor="settings-landing">Start page</label>
-        <select
-          id="settings-landing"
-          value={draft.dashboard_landing || "Overview"}
-          onChange={(event) =>
-            setDraft({ ...draft, dashboard_landing: event.target.value })
-          }
-        >
-          {["Overview", ...modules, "Settings"]
-            .filter(
-              (item) => !hidden.includes(item) && !disabled.includes(item),
-            )
-            .map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
-            ))}
-        </select>
-        <fieldset>
-          <legend>Show modules in navigation</legend>
-          {modules.map((module) => (
-            <label key={module}>
-              <input
-                type="checkbox"
-                checked={!hidden.includes(module)}
-                disabled={draft.dashboard_landing === module}
-                onChange={() => toggleModule(module)}
-              />
-              {module}
-            </label>
-          ))}
-        </fieldset>
-        <small>
-          Hidden modules remain available through the local API. Restart to
-          apply navigation changes.
-        </small>
-        <fieldset>
-          <legend>Enable optional modules</legend>
-          {available.map((module) => (
-            <label key={module}>
-              <input
-                type="checkbox"
-                checked={!disabled.includes(module)}
-                disabled={draft.dashboard_landing === module}
-                onChange={() => toggleAvailability(module)}
-              />
-              {module}
-            </label>
-          ))}
-        </fieldset>
-        <small>
-          Disabled modules have no API routes after restart. System, Activity
-          and Settings remain enabled.
-        </small>
-        <button className="button primary" type="submit" disabled={saving}>
-          {saving ? "Saving…" : "Save settings"}
-        </button>
+        <div className="grid-2">
+          <Pane
+            title="Application settings"
+            description="Saved to a protected local TOML file. Restart LocalOps to apply changes."
+          >
+            <div className="fields">
+              {field(
+                "settings-listen",
+                "Listening address",
+                "listen",
+                `Numeric loopback address and port, such as 127.0.0.1:9876. Active: ${current.active.listen}`,
+              )}
+              {field(
+                "settings-interval",
+                "Collection interval",
+                "collection_interval",
+                `1s to 1m. Active: ${current.active.collection_interval}`,
+              )}
+              {field(
+                "settings-retention",
+                "History retention",
+                "history_retention",
+                `1h to 720h. Active: ${current.active.history_retention}`,
+              )}
+              <div className="field">
+                <label htmlFor="settings-landing">Start page</label>
+                <select
+                  id="settings-landing"
+                  value={draft.dashboard_landing || "Overview"}
+                  onChange={(event) =>
+                    setDraft({
+                      ...draft,
+                      dashboard_landing: event.target.value,
+                    })
+                  }
+                >
+                  {["Overview", ...modules, "Settings"]
+                    .filter(
+                      (item) =>
+                        !hidden.includes(item) && !disabled.includes(item),
+                    )
+                    .map((item) => (
+                      <option key={item} value={item}>
+                        {item}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            </div>
+          </Pane>
+          <Pane title="Modules" tone="cyan">
+            <div className="check-columns">
+              <fieldset className="checks">
+                <legend>Show in navigation</legend>
+                {modules.map((module) => (
+                  <label key={module}>
+                    <input
+                      type="checkbox"
+                      checked={!hidden.includes(module)}
+                      disabled={draft.dashboard_landing === module}
+                      onChange={() => toggleModule(module)}
+                    />
+                    {module}
+                  </label>
+                ))}
+                <small>
+                  Hidden modules remain available through the local API.
+                </small>
+              </fieldset>
+              <fieldset className="checks">
+                <legend>Enable optional modules</legend>
+                {available.map((module) => (
+                  <label key={module}>
+                    <input
+                      type="checkbox"
+                      checked={!disabled.includes(module)}
+                      disabled={draft.dashboard_landing === module}
+                      onChange={() => toggleAvailability(module)}
+                    />
+                    {module}
+                  </label>
+                ))}
+                <small>
+                  Disabled modules have no API routes after restart. System,
+                  Activity and Settings remain enabled.
+                </small>
+              </fieldset>
+            </div>
+          </Pane>
+        </div>
+        <div>
+          {current.restart_required && (
+            <p role="status" className="notice">
+              Restart LocalOps to apply saved settings.
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+          {message && (
+            <p role="status" className="message">
+              {message}
+            </p>
+          )}
+          <button className="button primary" type="submit" disabled={saving}>
+            {saving ? "Saving…" : "Save settings"}
+          </button>
+        </div>
       </form>
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
-      {message && <p role="status">{message}</p>}
-      <p className="subtle">
-        Startup command-line flags override corresponding saved values. A
-        changed listening address takes effect after restart.
-      </p>
-      <p className="subtle">
-        Process termination allowlist:{" "}
-        {view.active_process_termination_allowlist?.length
-          ? view.active_process_termination_allowlist.join(", ")
-          : "empty (actions disabled)"}
-        . Edit the protected TOML file to change it, then restart.
-      </p>
-      <p className="subtle">
-        Docker lifecycle allowlist:{" "}
-        {view.active_docker_lifecycle_allowlist?.length
-          ? `${view.active_docker_lifecycle_allowlist.length} container IDs`
-          : "empty (actions disabled)"}
-        . Edit the protected TOML file to change it, then restart.
-      </p>
-      <p className="subtle">
-        Service lifecycle allowlist:{" "}
-        {view.active_service_lifecycle_allowlist?.length
-          ? `${view.active_service_lifecycle_allowlist.length} service targets`
-          : "empty (actions disabled)"}
-        . Edit the protected TOML file to change it, then restart.
-      </p>
-      <div className="settings-about">
-        <h2>About LocalOps</h2>
-        <dl className="detail-grid">
-          <div>
-            <dt>Dashboard version</dt>
+      <div className="grid-2">
+        <Pane
+          title="Action allowlists"
+          tone="yellow"
+          description="LocalOps can only act on these targets. To change them, edit the protected TOML file and restart."
+        >
+          <dl className="facts">
+            {allowlists.map(({ label, items, show }) => (
+              <Fragment key={label}>
+                <dt>{label}</dt>
+                <dd>
+                  {items?.length ? show(items) : "empty (actions disabled)"}
+                </dd>
+              </Fragment>
+            ))}
+          </dl>
+        </Pane>
+        <Pane title="About LocalOps" tone="cyan">
+          <dl className="facts">
+            <dt>version</dt>
             <dd>{version}</dd>
-          </div>
-          <div>
-            <dt>Interface</dt>
+            <dt>interface</dt>
             <dd>Local web dashboard</dd>
-          </div>
-          <div>
-            <dt>History storage</dt>
+            <dt>history</dt>
             <dd>Local SQLite database</dd>
-          </div>
-        </dl>
+          </dl>
+          <p className="pane-foot">
+            Startup command-line flags override saved values.
+          </p>
+        </Pane>
       </div>
-    </section>
+    </>
   );
 }

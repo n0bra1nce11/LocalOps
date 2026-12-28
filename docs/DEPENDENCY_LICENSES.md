@@ -5,7 +5,7 @@ Initial local inventory on 2026-12-27 for the executable and production frontend
 | Runtime graph | Count | Observed license identifiers or texts |
 | --- | ---: | --- |
 | Go modules imported by `./cmd/localops` | 25 | 19 Apache-2.0, 4 MIT, 2 BSD-style |
-| Production npm packages from `npm ls --omit=dev --all` | 44 names / 45 name-version pairs | Two `react-is` versions are present; package metadata is primarily MIT/ISC with two BSD-3-Clause packages and `victory-vendor` labeled `MIT AND ISC` |
+| Production npm packages from the pinned lockfile | 44 names / 45 name-version pairs | Two `react-is` versions are present; the Console UI adds OFL-1.1 `@fontsource/jetbrains-mono` 5.2.8 and removes `lucide-react`; other metadata is primarily MIT/ISC with two BSD-3-Clause packages and `victory-vendor` labeled `MIT AND ISC` |
 
 The npm graph includes `react-is` 16.13.1 and 18.3.1. Go classifications were read from each cached module's `LICENSE`, `LICENSE.txt` or `COPYING` file. `github.com/opencontainers/go-digest` has an Apache-2.0 `LICENSE` for code and a separate CC-BY-SA `LICENSE.docs` for its documentation; the application imports code, not its documentation. `victory-vendor` 36.9.2 has no package-root license file and labels itself `MIT AND ISC`, but its vendored D3 source includes BSD-3-Clause and an additional ISC quickselect attribution. The project's MIT text was obtained from its [exact `v36.9.2` source tag](https://github.com/FormidableLabs/victory/blob/v36.9.2/LICENSE.txt). Dependencies keep their own licenses; LocalOps project code uses GPL-3.0-only.
 

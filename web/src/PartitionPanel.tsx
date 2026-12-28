@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { formatBytes } from "./components";
+import { Pane } from "./ui";
 
 export type Partition = {
   name: string;
@@ -48,17 +49,17 @@ export default function PartitionPanel({
     }
   };
   return (
-    <section className="panel">
-      <div className="panel-heading">
-        <div>
-          <h2>Disk partitions</h2>
-          <p>
-            Local sysfs inventory, including partitions that are not mounted.
-            Capacity is unavailable when sysfs cannot provide it.
-          </p>
-        </div>
-        {items && <span className="count">{visible.length} shown</span>}
-      </div>
+    <Pane
+      title="Disk partitions"
+      tone="cyan"
+      meta={<>{items && <span>{visible.length} shown</span>}</>}
+      description={
+        <>
+          Local sysfs inventory, including partitions that are not mounted.
+          Capacity is unavailable when sysfs cannot provide it.
+        </>
+      }
+    >
       <button
         className="button secondary"
         aria-label="Load partition inventory"
@@ -78,7 +79,7 @@ export default function PartitionPanel({
       )}
       {items && (
         <>
-          <div className="filters">
+          <div className="filters after-button">
             <label>
               Search partitions
               <input
@@ -133,6 +134,6 @@ export default function PartitionPanel({
           )}
         </>
       )}
-    </section>
+    </Pane>
   );
 }

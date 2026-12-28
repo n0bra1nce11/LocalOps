@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Pane } from "./ui";
 
 export type AuditEvent = {
   at: string;
@@ -20,6 +21,11 @@ export function filterEvents(
           (value) => value.toLowerCase().includes(term),
         ),
       );
+}
+
+export function outcomeBadge(outcome: string): string {
+  if (["ok", "requested", "available"].includes(outcome)) return "safe";
+  return ["failed", "denied"].includes(outcome) ? "bad" : "warn";
 }
 
 export type ActivitySort = "newest" | "oldest" | "module";
@@ -46,14 +52,16 @@ export default function ActivityPanel({ events }: { events: AuditEvent[] }) {
     [events, query, sort],
   );
   return (
-    <section className="panel">
-      <div className="panel-heading">
-        <div>
-          <h2>Application activity</h2>
-          <p>Local audit events, newest first.</p>
-        </div>
-        <span className="count">{visible.length} shown</span>
-      </div>
+    <Pane
+      title="Application activity"
+      tone="cyan"
+      meta={
+        <>
+          <span>{visible.length} shown</span>
+        </>
+      }
+      description={<>Local audit events recorded by LocalOps.</>}
+    >
       <div className="filters">
         <label>
           Search activity
@@ -93,10 +101,16 @@ export default function ActivityPanel({ events }: { events: AuditEvent[] }) {
             <tbody>
               {visible.map((event, index) => (
                 <tr key={`${event.at}-${event.type}-${index}`}>
-                  <td>{new Date(event.at).toLocaleString()}</td>
-                  <td className="mono">{event.type}</td>
+                  <td className="muted">
+                    {new Date(event.at).toLocaleString()}
+                  </td>
+                  <td className="strong">{event.type}</td>
                   <td>{event.module}</td>
-                  <td>{event.outcome}</td>
+                  <td>
+                    <span className={`badge ${outcomeBadge(event.outcome)}`}>
+                      {event.outcome}
+                    </span>
+                  </td>
                   <td className="mono">{event.target || "—"}</td>
                 </tr>
               ))}
@@ -104,6 +118,6 @@ export default function ActivityPanel({ events }: { events: AuditEvent[] }) {
           </table>
         </div>
       )}
-    </section>
+    </Pane>
   );
 }

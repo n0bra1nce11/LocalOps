@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { formatUptime } from "./components";
+import { Pane, Reveal } from "./ui";
 import { useConfirmationDialog } from "./useConfirmationDialog";
 
 export type Service = {
@@ -165,28 +167,31 @@ function ScopePanel({
   };
   if (scope.status !== "available")
     return (
-      <section className="panel">
-        <h2>{title}</h2>
+      <Pane title={title}>
         <p className="empty">
           {scope.status === "permission_denied"
             ? "Permission denied"
             : "Unavailable"}{" "}
           — systemd could not provide this scope.
         </p>
-      </section>
+      </Pane>
     );
   return (
-    <section className="panel">
-      <div className="panel-heading">
-        <div>
-          <h2>{title}</h2>
-          <p>
-            {scope.running} running · {scope.failed} failed ·{" "}
-            {scope.services.length} total
-          </p>
-        </div>
-        <span className="count">{visible.length} shown</span>
-      </div>
+    <Pane
+      title={title}
+      tone={scope.failed ? "red" : "green"}
+      meta={
+        <>
+          <span>{visible.length} shown</span>
+        </>
+      }
+      description={
+        <>
+          {scope.running} running · {scope.failed} failed ·{" "}
+          {scope.services.length} total
+        </>
+      }
+    >
       <div className="filters">
         <label>
           Search services
@@ -226,7 +231,39 @@ function ScopePanel({
           {actionError}
         </p>
       )}
-      {actionMessage && <p role="status">{actionMessage}</p>}
+      {actionMessage && (
+        <p role="status" className="message">
+          {actionMessage}
+        </p>
+      )}
+      {logsBusy && <p role="status">Loading service logs…</p>}
+      {logsError && (
+        <p role="alert" className="error">
+          {logsError}
+        </p>
+      )}
+      {logs && (
+        <Reveal key={logs.name}>
+          <div className="reveal-head">
+            <div>
+              <h3>Recent service logs</h3>
+              <p className="mono">
+                {logs.scope}:{logs.name} · last 200 lines, capped at 64 KiB
+              </p>
+            </div>
+            <button
+              className="button secondary"
+              aria-label="Hide service logs"
+              onClick={() => setLogs(null)}
+            >
+              Hide
+            </button>
+          </div>
+          <p className="subtle">Logs can contain sensitive information.</p>
+          {logs.truncated && <p role="status">Output truncated.</p>}
+          <pre className="mono">{logs.text || "No recent logs."}</pre>
+        </Reveal>
+      )}
       {visible.length === 0 ? (
         <p className="empty">No services match these filters.</p>
       ) : (
@@ -240,6 +277,7 @@ function ScopePanel({
                 <th>Substate</th>
                 <th>Unit file</th>
                 <th>Uptime</th>
+                {onLogs && <th>Logs</th>}
                 {onAction && <th>Action</th>}
               </tr>
             </thead>
@@ -247,10 +285,12 @@ function ScopePanel({
               {visible.map((service) => (
                 <tr key={service.name}>
                   <td className="mono strong">{service.name}</td>
-                  <td>{service.description || "Unavailable"}</td>
+                  <td className="wrap">
+                    {service.description || "Unavailable"}
+                  </td>
                   <td>
                     <span
-                      className={`badge ${service.active_state === "active" ? "safe" : service.active_state === "failed" ? "warn" : ""}`}
+                      className={`badge ${service.active_state === "active" ? "safe" : service.active_state === "failed" ? "bad" : ""}`}
                     >
                       {service.active_state}
                     </span>
@@ -261,8 +301,22 @@ function ScopePanel({
                     {service.uptime_seconds === null ||
                     service.uptime_seconds === undefined
                       ? "Unavailable"
-                      : `${service.uptime_seconds} s`}
+                      : service.uptime_seconds < 120
+                        ? `${service.uptime_seconds} s`
+                        : formatUptime(service.uptime_seconds)}
                   </td>
+                  {onLogs && (
+                    <td>
+                      <button
+                        className="button secondary"
+                        aria-label={`View logs for ${service.name}`}
+                        disabled={logsBusy}
+                        onClick={() => void readLogs(service.name)}
+                      >
+                        View logs
+                      </button>
+                    </td>
+                  )}
                   {onAction && (
                     <td>
                       {allowedTargets.includes(
@@ -308,55 +362,12 @@ function ScopePanel({
           </table>
         </div>
       )}
-      {onLogs && visible.length > 0 && (
-        <div className="filters">
-          {visible.map((service) => (
-            <button
-              key={service.name}
-              className="button secondary"
-              aria-label={`View logs for ${service.name}`}
-              disabled={logsBusy}
-              onClick={() => void readLogs(service.name)}
-            >
-              Logs: {service.name}
-            </button>
-          ))}
-        </div>
-      )}
-      {logsBusy && <p role="status">Loading service logs…</p>}
-      {logsError && (
-        <p role="alert" className="error">
-          {logsError}
-        </p>
-      )}
-      {logs && (
-        <div className="panel">
-          <div className="panel-heading">
-            <div>
-              <h3>Recent service logs</h3>
-              <p className="mono">
-                {logs.scope}:{logs.name} · last 200 lines, capped at 64 KiB
-              </p>
-            </div>
-            <button
-              className="button secondary"
-              aria-label="Hide service logs"
-              onClick={() => setLogs(null)}
-            >
-              Hide
-            </button>
-          </div>
-          <p className="subtle">Logs can contain sensitive information.</p>
-          {logs.truncated && <p role="status">Output truncated.</p>}
-          <pre className="mono">{logs.text || "No recent logs."}</pre>
-        </div>
-      )}
       {selected && (
         <div className="dialog-backdrop">
           <div
             ref={dialogRef}
             onKeyDown={onDialogKeyDown}
-            className="panel confirm-dialog"
+            className="confirm-dialog"
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="service-action-title"
@@ -386,7 +397,7 @@ function ScopePanel({
                 Cancel
               </button>
               <button
-                className="button primary"
+                className={`button ${selected.operation === "start" ? "primary" : "danger"}`}
                 disabled={
                   busy ||
                   confirmation !==
@@ -400,7 +411,7 @@ function ScopePanel({
           </div>
         </div>
       )}
-    </section>
+    </Pane>
   );
 }
 

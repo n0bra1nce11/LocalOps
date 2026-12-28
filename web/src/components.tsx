@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { MeterRow, Pane } from "./ui";
 
 export type SystemSnapshot = {
   timestamp: string;
@@ -42,7 +43,7 @@ export type Socket = {
 
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return "Unavailable";
-  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
   const units = ["KiB", "MiB", "GiB", "TiB"];
   let value = bytes;
   let unit = -1;
@@ -84,30 +85,34 @@ export function filterSockets(
   );
 }
 
-export function Metric({
-  label,
-  value,
-  detail,
-}: {
-  label: string;
-  value: ReactNode;
-  detail?: string;
-}) {
-  return (
-    <div className="metric">
-      <div className="metric-label">{label}</div>
-      <div className="metric-value">{value}</div>
-      {detail && <div className="metric-detail">{detail}</div>}
-    </div>
-  );
+export function formatUptime(seconds: number): string {
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor((seconds % 86400) / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  return `${days ? `${days}d ` : ""}${hours}h ${minutes}m`;
 }
+
+export type DiskUsage = {
+  mount_point: string;
+  used_bytes: number;
+  total_bytes: number;
+  percent: number;
+};
+
+const OVERVIEW_CORES = 16;
 
 export function SystemPanel({
   snapshot,
   showCores = false,
+  disks = [],
+  history,
+  children,
 }: {
   snapshot: SystemSnapshot;
   showCores?: boolean;
+  disks?: DiskUsage[];
+  history?: ReactNode;
+  children?: ReactNode;
 }) {
   const memoryUsed =
     snapshot.memory_total_bytes - snapshot.memory_available_bytes;
@@ -119,119 +124,59 @@ export function SystemPanel({
     snapshot.swap_total_bytes > 0
       ? (100 * snapshot.swap_used_bytes) / snapshot.swap_total_bytes
       : null;
+  const cores = snapshot.cores ?? [];
+  const shownCores = showCores ? cores : cores.slice(0, OVERVIEW_CORES);
+  const load = `${snapshot.load_1.toFixed(2)} ${snapshot.load_5.toFixed(2)} ${snapshot.load_15.toFixed(2)}`;
   return (
-    <>
-      <div className="metric-grid">
-        <Metric
-          label="CPU utilization"
-          value={formatPercent(snapshot.cpu_percent)}
-          detail="Aggregate across all cores"
-        />
-        <Metric
-          label="Memory"
-          value={formatPercent(memoryPercent)}
-          detail={`${formatBytes(memoryUsed)} of ${formatBytes(snapshot.memory_total_bytes)}`}
-        />
-        <Metric
-          label="Swap"
-          value={
-            swapPercent === null ? "Not configured" : formatPercent(swapPercent)
-          }
-          detail={
-            swapPercent === null
-              ? "No swap space configured"
-              : `${formatBytes(snapshot.swap_used_bytes)} of ${formatBytes(snapshot.swap_total_bytes)}`
-          }
-        />
-        <Metric
-          label="Uptime"
-          value={`${Math.floor(snapshot.uptime_seconds / 3600)}h ${Math.floor((snapshot.uptime_seconds % 3600) / 60)}m`}
-        />
-      </div>
-      <section className="panel">
-        <h2>Host details</h2>
-        <dl className="detail-grid">
-          <div>
-            <dt>Hostname</dt>
-            <dd>{snapshot.hostname}</dd>
+    <div className="grid-2">
+      <div className="column">
+        <Pane
+          title={`CPU ${formatPercent(snapshot.cpu_percent)}`}
+          meta={cores.length ? `${cores.length} cores` : undefined}
+        >
+          <div className="stack">
+            <MeterRow
+              label="Total"
+              percent={snapshot.cpu_percent}
+              value={formatPercent(snapshot.cpu_percent)}
+            />
+            {shownCores.length > 0 && (
+              <div
+                className={`core-grid ${showCores ? "dense" : ""}`}
+                tabIndex={showCores ? 0 : undefined}
+              >
+                {shownCores.map((core) => (
+                  <MeterRow
+                    key={core.index}
+                    label={`Core ${core.index}`}
+                    percent={core.percent}
+                    value={formatPercent(core.percent)}
+                  />
+                ))}
+              </div>
+            )}
           </div>
-          <div>
-            <dt>Operating system</dt>
-            <dd>{snapshot.os}</dd>
-          </div>
-          <div>
-            <dt>Kernel</dt>
-            <dd>{snapshot.kernel}</dd>
-          </div>
-          <div>
-            <dt>Load (1 / 5 / 15 min)</dt>
-            <dd>
-              {snapshot.load_1.toFixed(2)} / {snapshot.load_5.toFixed(2)} /{" "}
-              {snapshot.load_15.toFixed(2)}
-            </dd>
-          </div>
-          <div>
-            <dt>Available memory</dt>
-            <dd>{formatBytes(snapshot.memory_available_bytes)}</dd>
-          </div>
-          <div>
-            <dt>Cached memory</dt>
-            <dd>{formatBytes(snapshot.memory_cached_bytes)}</dd>
-          </div>
-          <div>
-            <dt>CPU model</dt>
-            <dd>{snapshot.cpu_model || "Unavailable"}</dd>
-          </div>
-        </dl>
-      </section>
-      {showCores && (
-        <section className="panel">
-          <div className="panel-heading">
-            <div>
-              <h2>Per-core CPU</h2>
-              <p>Utilization since the previous sample.</p>
-            </div>
-            <span className="count">{snapshot.cores?.length ?? 0} cores</span>
-          </div>
-          {snapshot.cores?.length ? (
-            <div className="core-grid">
-              {snapshot.cores.map((core) => (
-                <div className="core-item" key={core.index}>
-                  <span>Core {core.index}</span>
-                  <strong>{formatPercent(core.percent)}</strong>
-                  <span className="progress">
-                    <span
-                      style={{
-                        width: `${Math.max(0, Math.min(100, core.percent ?? 0))}%`,
-                      }}
-                    />
-                  </span>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="empty">Per-core readings are unavailable.</p>
-          )}
-        </section>
-      )}
-      {showCores && (
-        <section className="panel">
-          <h2>Hardware sensors</h2>
-          <dl className="detail-grid">
-            <div>
-              <dt>Temperatures</dt>
+          <p className="pane-foot">
+            load {load}
+            {cores.length > shownCores.length &&
+              ` · ${cores.length - shownCores.length} more cores on the System page`}
+            {!cores.length && " · per-core readings are unavailable"}
+          </p>
+        </Pane>
+        {showCores && (
+          <Pane title="Hardware sensors" tone="yellow">
+            <dl className="facts">
+              <dt>temperatures</dt>
               <dd>
                 {snapshot.temperatures?.length
-                  ? snapshot.temperatures.map((item) => (
-                      <div key={item.label}>
+                  ? snapshot.temperatures.map((item, index) => (
+                      <div key={`${item.label}-${index}`}>
                         {item.label}: {item.celsius.toFixed(1)}°C
                       </div>
                     ))
                   : "Temperature information unavailable"}
               </dd>
-            </div>
-            <div>
-              <dt>Batteries</dt>
+              <dt>batteries</dt>
               <dd>
                 {snapshot.batteries?.length
                   ? snapshot.batteries.map((item) => (
@@ -241,9 +186,7 @@ export function SystemPanel({
                     ))
                   : "Battery information unavailable"}
               </dd>
-            </div>
-            <div>
-              <dt>GPUs</dt>
+              <dt>gpus</dt>
               <dd>
                 {snapshot.gpus?.length
                   ? snapshot.gpus.map((item) => (
@@ -261,10 +204,73 @@ export function SystemPanel({
                     ))
                   : "GPU information unavailable"}
               </dd>
-            </div>
-          </dl>
-        </section>
-      )}
-    </>
+            </dl>
+          </Pane>
+        )}
+        {history}
+      </div>
+      <div className="column">
+        <Pane title={disks.length ? "Memory and disk" : "Memory"} tone="cyan">
+          <div className="stack">
+            <MeterRow
+              label="RAM"
+              percent={memoryPercent}
+              tone={
+                memoryPercent !== null && memoryPercent < 70
+                  ? "cyan"
+                  : undefined
+              }
+              value={`${formatPercent(memoryPercent)} · ${formatBytes(memoryUsed)} / ${formatBytes(snapshot.memory_total_bytes)}`}
+            />
+            <MeterRow
+              label="Swap"
+              percent={swapPercent}
+              tone={
+                swapPercent !== null && swapPercent < 70 ? "cyan" : undefined
+              }
+              value={
+                swapPercent === null
+                  ? "Not configured"
+                  : `${formatPercent(swapPercent)} · ${formatBytes(snapshot.swap_used_bytes)} / ${formatBytes(snapshot.swap_total_bytes)}`
+              }
+            />
+            {disks.map((disk) => (
+              <MeterRow
+                key={disk.mount_point}
+                label={<span title={disk.mount_point}>{disk.mount_point}</span>}
+                percent={disk.percent}
+                tone={disk.percent < 70 ? "cyan" : undefined}
+                value={`${formatPercent(disk.percent)} · ${formatBytes(disk.used_bytes)} / ${formatBytes(disk.total_bytes)}`}
+              />
+            ))}
+          </div>
+          <p className="pane-foot">
+            {formatBytes(snapshot.memory_available_bytes)} available ·{" "}
+            {formatBytes(snapshot.memory_cached_bytes)} cached
+            {!showCores &&
+              ` · up ${formatUptime(snapshot.uptime_seconds)} · ${snapshot.os} · ${snapshot.kernel}`}
+          </p>
+        </Pane>
+        {showCores && (
+          <Pane title="Host" tone="yellow">
+            <dl className="facts">
+              <dt>host</dt>
+              <dd>{snapshot.hostname}</dd>
+              <dt>os</dt>
+              <dd>{snapshot.os}</dd>
+              <dt>kernel</dt>
+              <dd>{snapshot.kernel}</dd>
+              <dt>uptime</dt>
+              <dd>{formatUptime(snapshot.uptime_seconds)}</dd>
+              <dt>cpu</dt>
+              <dd>{snapshot.cpu_model || "Unavailable"}</dd>
+              <dt>load 1/5/15m</dt>
+              <dd>{load}</dd>
+            </dl>
+          </Pane>
+        )}
+        {children}
+      </div>
+    </div>
   );
 }

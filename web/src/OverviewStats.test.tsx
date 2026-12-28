@@ -42,3 +42,27 @@ it("opens the corresponding detailed module", () => {
   expect(go).toHaveBeenCalledWith("Storage");
   cleanup();
 });
+
+it("names failed services and links to them", () => {
+  const go = vi.fn();
+  const scope = { status: "available", running: 1, failed: 1 };
+  render(
+    <OverviewStats
+      docker={null}
+      services={{
+        system: {
+          ...scope,
+          services: [{ name: "backup.service", active_state: "failed" }],
+        },
+        user: { status: "available", running: 0, failed: 0 },
+      }}
+      rootUsage={null}
+      go={go}
+    />,
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: /backup.service failed/ }),
+  );
+  expect(go).toHaveBeenCalledWith("Services");
+  cleanup();
+});

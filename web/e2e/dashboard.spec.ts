@@ -40,6 +40,18 @@ test("renders light theme and mobile navigation without page overflow", async ({
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
   await page.getByRole("button", { name: "Switch to light theme" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  const clippedMeters = await page.locator(".meter-row").evaluateAll(
+    (rows) =>
+      rows.filter((row) => {
+        const value = row.querySelector(".meter-value");
+        return (
+          value &&
+          value.getBoundingClientRect().right >
+            row.getBoundingClientRect().right + 1
+        );
+      }).length,
+  );
+  expect(clippedMeters).toBe(0);
   await page.getByRole("button", { name: "Ports", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Ports" })).toBeVisible();
   const width = await page.evaluate(() => ({

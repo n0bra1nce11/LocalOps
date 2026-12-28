@@ -90,12 +90,18 @@ test("core dashboard controls work from the keyboard", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
 
-  const collapse = page.getByRole("button", { name: "Collapse sidebar" });
-  await collapse.focus();
+  const skip = page.getByRole("link", { name: "Skip to main content" });
+  await page.keyboard.press("Tab");
+  await expect(skip).toBeFocused();
   await page.keyboard.press("Enter");
+  await expect(page.locator("main.workspace")).toBeFocused();
+
+  const overview = page.getByRole("button", { name: "Overview", exact: true });
+  await overview.focus();
+  await page.keyboard.press("Tab");
   await expect(
-    page.getByRole("button", { name: "Expand sidebar" }),
-  ).toBeVisible();
+    page.getByRole("button", { name: "System", exact: true }),
+  ).toBeFocused();
   const ports = page.getByRole("button", { name: "Ports", exact: true });
   await ports.focus();
   await page.keyboard.press("Enter");
@@ -111,11 +117,11 @@ test("core dashboard controls work from the keyboard", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 
-  const collapsed = await new AxeBuilder({ page })
+  const keyboard = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .analyze();
   expect(
-    collapsed.violations.map((violation) => ({
+    keyboard.violations.map((violation) => ({
       id: violation.id,
       targets: violation.nodes.map((node) => node.target),
     })),

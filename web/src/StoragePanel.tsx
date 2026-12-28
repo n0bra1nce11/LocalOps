@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { formatBytes } from "./components";
+import { loadTone, Meter, Pane } from "./ui";
 import PartitionPanel, { type Partition } from "./PartitionPanel";
 
 export type Mount = {
@@ -84,16 +85,17 @@ export default function StoragePanel({
   );
   return (
     <>
-      <section className="panel">
-        <div className="panel-heading">
-          <div>
-            <h2>Mounted filesystems</h2>
-            <p>
-              Capacity and availability reported by the local operating system.
-            </p>
-          </div>
-          <span className="count">{visible.length} shown</span>
-        </div>
+      <Pane
+        title="Mounted filesystems"
+        meta={
+          <>
+            <span>{visible.length} shown</span>
+          </>
+        }
+        description={
+          <>Capacity and availability reported by the local operating system.</>
+        }
+      >
         <div className="filters">
           <label>
             Search mounts
@@ -136,23 +138,19 @@ export default function StoragePanel({
               <tbody>
                 {visible.map((mount, index) => (
                   <tr key={`${mount.mount_point}-${index}`}>
-                    <td className="mono strong">{mount.mount_point}</td>
-                    <td className="mono">{mount.source}</td>
+                    <td className="path strong">{mount.mount_point}</td>
+                    <td className="path">{mount.source}</td>
                     <td>{mount.filesystem}</td>
                     <td>
                       {mount.usage ? (
                         <div className="usage-cell">
-                          <span>
+                          <span
+                            className={`tone-${loadTone(mount.usage.percent)}`}
+                          >
                             {formatBytes(mount.usage.used_bytes)} ·{" "}
                             {Math.round(mount.usage.percent)}%
                           </span>
-                          <span className="progress">
-                            <span
-                              style={{
-                                width: `${Math.min(100, Math.max(0, mount.usage.percent))}%`,
-                              }}
-                            />
-                          </span>
+                          <Meter percent={mount.usage.percent} />
                         </div>
                       ) : (
                         "Unavailable"
@@ -184,19 +182,19 @@ export default function StoragePanel({
             </table>
           </div>
         )}
-      </section>
+      </Pane>
       {onLoadPartitions && <PartitionPanel onLoad={onLoadPartitions} />}
       {onScanHome && (
-        <section className="panel">
-          <div className="panel-heading">
-            <div>
-              <h2>Home directory breakdown</h2>
-              <p>
-                On-demand metadata scan. Limited to 10,000 entries, four levels
-                and two seconds. Symbolic links are skipped.
-              </p>
-            </div>
-          </div>
+        <Pane
+          title="Home directory breakdown"
+          tone="cyan"
+          description={
+            <>
+              On-demand metadata scan. Limited to 10,000 entries, four levels
+              and two seconds. Symbolic links are skipped.
+            </>
+          }
+        >
           <button
             className="button secondary"
             disabled={scanLoading}
@@ -245,7 +243,7 @@ export default function StoragePanel({
               )}
             </>
           )}
-        </section>
+        </Pane>
       )}
     </>
   );

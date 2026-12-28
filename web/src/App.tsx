@@ -1,33 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Activity,
-  Box,
-  CircleHelp,
-  Cpu,
-  HardDrive,
-  List,
-  Menu,
-  Moon,
-  Network,
-  Plug,
-  Settings,
-  Shield,
-  Sun,
-  Terminal,
-} from "lucide-react";
-import {
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import {
   filterSockets,
-  formatBytes,
+  formatPercent,
+  formatUptime,
   SystemPanel,
+  type DiskUsage,
   type Socket,
   type SystemSnapshot,
 } from "./components";
@@ -37,12 +14,14 @@ import ProcessPanel, {
 } from "./ProcessPanel";
 import StoragePanel, { type Mount, type HomeScan } from "./StoragePanel";
 import { type Partition } from "./PartitionPanel";
+import HistoryPlot from "./HistoryPlot";
+import { Pane, Stats } from "./ui";
 import OverviewStats from "./OverviewStats";
 import NetworkPanel, {
   type NetworkInterface,
   type NetworkHistorySample,
 } from "./NetworkPanel";
-import ActivityPanel, { type AuditEvent } from "./ActivityPanel";
+import ActivityPanel, { outcomeBadge, type AuditEvent } from "./ActivityPanel";
 import ServicePanel, {
   type ServiceSnapshot,
   type ServiceActionRequest,
@@ -83,17 +62,17 @@ type HistorySample = {
   swap_used_bytes: number;
 };
 
-const navigation: { name: Page; icon: typeof Activity }[] = [
-  { name: "Overview", icon: Activity },
-  { name: "System", icon: Cpu },
-  { name: "Ports", icon: Plug },
-  { name: "Processes", icon: List },
-  { name: "Docker", icon: Box },
-  { name: "Services", icon: Terminal },
-  { name: "Storage", icon: HardDrive },
-  { name: "Network", icon: Network },
-  { name: "Activity", icon: Shield },
-  { name: "Settings", icon: Settings },
+const navigation: Page[] = [
+  "Overview",
+  "System",
+  "Ports",
+  "Processes",
+  "Docker",
+  "Services",
+  "Storage",
+  "Network",
+  "Activity",
+  "Settings",
 ];
 
 async function readJSON<T>(path: string, init?: RequestInit): Promise<T> {
@@ -168,101 +147,127 @@ function PortsPanel({
     docker?.status === "available" && Number.isFinite(dockerTime)
       ? Math.max(0, Math.floor((Date.now() - dockerTime) / 1000))
       : null;
+  const listening = sockets.filter((socket) => socket.state === "LISTEN");
+  const exposed = listening.filter(
+    (socket) => socket.binding === "non_loopback",
+  ).length;
   return (
-    <section className="panel">
-      <div className="panel-heading">
-        <div>
-          <h2>Local socket inventory</h2>
-          <p>
+    <>
+      {sockets.length > 0 && (
+        <Stats
+          items={[
+            { label: "listening", value: listening.length },
+            {
+              label: "loopback only",
+              value: listening.length - exposed,
+              tone: "cyan",
+            },
+            {
+              label: "beyond loopback",
+              value: exposed,
+              tone: exposed ? "yellow" : "plain",
+            },
+          ]}
+        />
+      )}
+      <Pane
+        title="Local socket inventory"
+        meta={
+          <>
+            <span>{visible.length} shown</span>
+          </>
+        }
+        description={
+          <>
             Non-loopback binding does not confirm external reachability. Open as
             HTTP uses localhost; HTTP availability is not checked.{" "}
             {dockerAge === null
               ? "Docker inventory unavailable."
               : `Docker snapshot ${dockerAge}s old.${dockerAge > 30 ? " Mappings may be stale." : ""}`}
-          </p>
-        </div>
-        <span className="count">{visible.length} shown</span>
-      </div>
-      <div className="filters">
-        <label>
-          Search ports or processes
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Port, address, PID, process"
-          />
-        </label>
-        <label>
-          Binding
-          <select
-            value={binding}
-            onChange={(event) =>
-              setBinding(event.target.value as typeof binding)
-            }
+          </>
+        }
+      >
+        <div className="filters">
+          <label>
+            Search ports or processes
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Port, address, PID, process"
+            />
+          </label>
+          <label>
+            Binding
+            <select
+              value={binding}
+              onChange={(event) =>
+                setBinding(event.target.value as typeof binding)
+              }
+            >
+              <option value="all">All bindings</option>
+              <option value="loopback">Loopback</option>
+              <option value="non_loopback">Non-loopback</option>
+            </select>
+          </label>
+          <button
+            className="button secondary"
+            onClick={() => setDescending(!descending)}
           >
-            <option value="all">All bindings</option>
-            <option value="loopback">Loopback</option>
-            <option value="non_loopback">Non-loopback</option>
-          </select>
-        </label>
-        <button
-          className="button secondary"
-          onClick={() => setDescending(!descending)}
-        >
-          Port {descending ? "↓" : "↑"}
-        </button>
-      </div>
-      {visible.length === 0 ? (
-        <p className="empty">No local sockets match these filters.</p>
-      ) : (
-        <div className="table-wrap" tabIndex={0}>
-          <table>
-            <thead>
-              <tr>
-                <th>Port</th>
-                <th>Protocol</th>
-                <th>State</th>
-                <th>Address</th>
-                <th>Binding</th>
-                <th>Process</th>
-                <th>Docker mapping</th>
-                <th>Open</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map((socket, index) => (
-                <tr
-                  key={`${socket.protocol}-${socket.address}-${socket.port}-${index}`}
-                >
-                  <td className="mono strong">{socket.port}</td>
-                  <td>
-                    {socket.protocol.toUpperCase()} · {socket.family}
-                  </td>
-                  <td>{socket.state}</td>
-                  <td className="mono">{socket.address}</td>
-                  <td>
-                    <span
-                      className={`badge ${socket.binding === "loopback" ? "safe" : "warn"}`}
-                    >
-                      {socket.binding === "loopback"
-                        ? "Loopback"
-                        : "Non-loopback"}
-                    </span>
-                  </td>
-                  <td>
-                    {socket.process_name ?? "Unavailable"}
-                    {socket.pid !== null ? ` · ${socket.pid}` : ""}
-                  </td>
-                  <DockerPortCell socket={socket} docker={docker} />
-                  <OpenHTTPCell socket={socket} />
-                </tr>
-              ))}
-            </tbody>
-          </table>
+            Port {descending ? "↓" : "↑"}
+          </button>
         </div>
-      )}
-    </section>
+        {visible.length === 0 ? (
+          <p className="empty">No local sockets match these filters.</p>
+        ) : (
+          <div className="table-wrap" tabIndex={0}>
+            <table>
+              <thead>
+                <tr>
+                  <th>Port</th>
+                  <th>Protocol</th>
+                  <th>State</th>
+                  <th>Address</th>
+                  <th>Binding</th>
+                  <th>Process</th>
+                  <th>Docker mapping</th>
+                  <th>Open</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((socket, index) => (
+                  <tr
+                    key={`${socket.protocol}-${socket.address}-${socket.port}-${index}`}
+                  >
+                    <td className="mono strong">{socket.port}</td>
+                    <td>
+                      {socket.protocol.toUpperCase()} · {socket.family}
+                    </td>
+                    <td>{socket.state}</td>
+                    <td className="mono">{socket.address}</td>
+                    <td>
+                      <span
+                        className={`badge ${socket.binding === "loopback" ? "safe" : "warn"}`}
+                      >
+                        {socket.binding === "loopback"
+                          ? "Loopback"
+                          : "Non-loopback"}
+                      </span>
+                    </td>
+                    <td>
+                      {socket.process_name ?? "Unavailable"}
+                      {socket.pid !== null ? ` · ${socket.pid}` : ""}
+                    </td>
+                    <DockerPortCell socket={socket} docker={docker} />
+                    <OpenHTTPCell socket={socket} />
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Pane>
+    </>
   );
 }
 
@@ -275,7 +280,6 @@ export default function App() {
   const [page, setPage] = useState<Page>("Overview");
   const landingApplied = useRef(false);
   const disabledRef = useRef(new Set<string>());
-  const [collapsed, setCollapsed] = useState(false);
   const [theme, setTheme] = useState<"dark" | "light">(() =>
     typeof localStorage === "undefined"
       ? "dark"
@@ -464,7 +468,7 @@ export default function App() {
           if (!landingApplied.current) {
             landingApplied.current = true;
             const landing = value.active.dashboard_landing as Page;
-            if (navigation.some((item) => item.name === landing))
+            if (navigation.includes(landing))
               setPage((current) =>
                 current === "Overview" ? landing : current,
               );
@@ -733,9 +737,6 @@ export default function App() {
     return (
       <main className="auth-screen">
         <div className="auth-card">
-          <span className="brand-mark">
-            <Activity size={22} />
-          </span>
           <h1>LocalOps</h1>
           <p>Checking your local session…</p>
         </div>
@@ -745,9 +746,6 @@ export default function App() {
     return (
       <main className="auth-screen">
         <form className="auth-card" onSubmit={signIn}>
-          <span className="brand-mark">
-            <Activity size={22} />
-          </span>
           <h1>LocalOps</h1>
           <p>Sign in to view this machine.</p>
           <label htmlFor="password">Passphrase</label>
@@ -767,7 +765,7 @@ export default function App() {
           <button className="button primary" type="submit">
             Sign in
           </button>
-          <small>Local dashboard · no external telemetry</small>
+          <small>{window.location.host} · no external telemetry</small>
         </form>
       </main>
     );
@@ -775,96 +773,76 @@ export default function App() {
   const stale =
     system !== null &&
     Date.now() - new Date(system.timestamp).getTime() > 10000;
-  const unavailable = ![
-    "Overview",
-    "System",
-    "Ports",
-    "Processes",
-    "Docker",
-    "Services",
-    "Storage",
-    "Network",
-    "Activity",
-    "Settings",
-  ].includes(page);
+  const withheld = [
+    ...(settings?.active.hidden_modules?.split(",") ?? []),
+    ...(settings?.active.disabled_modules?.split(",") ?? []),
+  ];
+  const status = (
+    <OverviewStats
+      docker={docker}
+      services={services}
+      rootUsage={
+        mounts.find((mount) => mount.mount_point === "/")?.usage ?? null
+      }
+      listening={
+        portsLoaded ? sockets.filter((s) => s.state === "LISTEN").length : null
+      }
+      portsError={portsError}
+      dockerLoading={!docker && !dockerError}
+      servicesLoading={!services && !servicesError}
+      storageLoading={!storageLoaded && !storageError}
+      go={setPage}
+    />
+  );
+  const chart = (
+    <HistoryChart
+      points={history}
+      memoryTotalBytes={system?.memory_total_bytes ?? null}
+    />
+  );
+  const otherTheme = theme === "dark" ? "light" : "dark";
   return (
     <div className="app-shell">
-      <aside className={`sidebar ${collapsed ? "collapsed" : ""}`}>
-        <div className="sidebar-top">
-          <div className="brand">
-            <span className="brand-mark">
-              <Activity size={20} />
-            </span>
-            {!collapsed && (
-              <span>
-                LocalOps<small>System dashboard</small>
-              </span>
-            )}
-          </div>
-          <button
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className="icon-button"
-            onClick={() => setCollapsed(!collapsed)}
-          >
-            <Menu size={18} />
-          </button>
+      <a className="skip-link" href="#main-content">
+        Skip to main content
+      </a>
+      <header className="menubar">
+        <div className="brand">
+          localops@<span>{system?.hostname ?? "localhost"}</span>
         </div>
         <nav aria-label="Main navigation">
           {navigation
-            .filter(
-              ({ name }) =>
-                !(settings?.active.hidden_modules?.split(",") ?? []).includes(
-                  name,
-                ) &&
-                !(settings?.active.disabled_modules?.split(",") ?? []).includes(
-                  name,
-                ),
-            )
-            .map(({ name, icon: Icon }) => (
+            .filter((name) => !withheld.includes(name))
+            .map((name) => (
               <button
                 key={name}
-                title={name}
                 aria-current={page === name ? "page" : undefined}
                 className={`nav-item ${page === name ? "selected" : ""}`}
                 onClick={() => setPage(name)}
               >
-                <Icon size={18} />
-                {!collapsed && <span>{name}</span>}
+                {name}
               </button>
             ))}
         </nav>
-        <div className="sidebar-bottom">
-          <span className="local-indicator" />
-          {!collapsed && <span>Local connection</span>}
+        <div className="top-actions">
+          <button
+            className="button"
+            aria-label={`Switch to ${otherTheme} theme`}
+            onClick={() => setTheme(otherTheme)}
+          >
+            {otherTheme}
+          </button>
+          <button className="button" onClick={() => void signOut()}>
+            Sign out
+          </button>
         </div>
-      </aside>
-      <main className="workspace">
-        <header className="topbar">
-          <div>
-            <div className="eyebrow">LOCAL MACHINE / {page.toUpperCase()}</div>
-            <h1>{page}</h1>
-          </div>
-          <div className="top-actions">
-            <span className="host-chip">
-              {system?.hostname ?? "Loading host"}
-            </span>
-            <button
-              className="icon-button"
-              aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
-              onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-            >
-              {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
-            </button>
-            <button className="button secondary" onClick={() => void signOut()}>
-              Sign out
-            </button>
-          </div>
-        </header>
-        <div className="content">
-          <div className="status-row">
-            <span
-              className={`status-dot ${systemError || stale ? "degraded" : ""}`}
-            />
+      </header>
+      <main className="workspace" id="main-content" tabIndex={-1}>
+        <div className="topbar">
+          <h1>{page}</h1>
+          <div
+            className={`status-row ${systemError || stale || !system ? "degraded" : ""}`}
+          >
             {systemError
               ? systemError
               : stale
@@ -873,82 +851,41 @@ export default function App() {
                   ? `Live data · updated ${new Date(system.timestamp).toLocaleTimeString()}`
                   : "Loading live data…"}
           </div>
-          {signOutError && (
-            <p role="alert" className="error">
-              {signOutError}
-            </p>
-          )}
+        </div>
+        {signOutError && (
+          <p role="alert" className="error">
+            {signOutError}
+          </p>
+        )}
+        <div className="content">
           {page === "Overview" && (
             <>
-              <div className="intro">
-                <div>
-                  <h2>Machine at a glance</h2>
-                  <p>Live readings from this Linux host.</p>
-                </div>
-                <span className="pill">
-                  Collection interval:{" "}
-                  {settings?.active.collection_interval ??
-                    (settingsError ? "unavailable" : "loading…")}
-                </span>
-              </div>
               {system ? (
-                <SystemPanel snapshot={system} />
+                <SystemPanel
+                  snapshot={system}
+                  disks={overviewDisks(mounts)}
+                  history={chart}
+                >
+                  {status}
+                </SystemPanel>
               ) : (
-                <div className="panel empty">
+                <p className="empty">
                   {systemError || "Loading system metrics…"}
-                </div>
+                </p>
               )}
-              <div className="overview-grid">
-                <button
-                  className="panel link-panel"
-                  onClick={() => setPage("Ports")}
-                >
-                  <Plug size={20} />
-                  <strong>Listening ports</strong>
-                  <span>
-                    {portsLoaded
-                      ? sockets.filter((s) => s.state === "LISTEN").length
-                      : "—"}
-                  </span>
-                  <small>{portsError || "Open port inventory →"}</small>
-                </button>
-                <button
-                  className="panel link-panel"
-                  onClick={() => setPage("System")}
-                >
-                  <Cpu size={20} />
-                  <strong>System details</strong>
-                  <span>
-                    {system ? formatBytes(system.memory_total_bytes) : "—"}
-                  </span>
-                  <small>Open system metrics →</small>
-                </button>
+              {!system && status}
+              {!system && chart}
+              <div className="grid-2">
+                <OverviewExtras
+                  processes={processes}
+                  events={events}
+                  processesLoaded={processesLoaded}
+                  activityLoaded={activityLoaded}
+                  processError={processError}
+                  activityError={activityError}
+                  go={setPage}
+                />
               </div>
-              <OverviewStats
-                docker={docker}
-                services={services}
-                rootUsage={
-                  mounts.find((mount) => mount.mount_point === "/")?.usage ??
-                  null
-                }
-                dockerLoading={!docker && !dockerError}
-                servicesLoading={!services && !servicesError}
-                storageLoading={!storageLoaded && !storageError}
-                go={setPage}
-              />
-              <HistoryChart
-                points={history}
-                memoryTotalBytes={system?.memory_total_bytes ?? null}
-              />
-              <OverviewExtras
-                processes={processes}
-                events={events}
-                processesLoaded={processesLoaded}
-                activityLoaded={activityLoaded}
-                processError={processError}
-                activityError={activityError}
-                go={setPage}
-              />
             </>
           )}
           {page === "System" &&
@@ -961,7 +898,7 @@ export default function App() {
                 />
               </>
             ) : (
-              <div className="panel empty">
+              <div className="empty">
                 {systemError || "Loading system metrics…"}
               </div>
             ))}
@@ -1043,7 +980,7 @@ export default function App() {
                   onLogs={readServiceLogs}
                 />
               ) : (
-                <section className="panel empty">
+                <section className="empty">
                   {servicesError || "Loading services…"}
                 </section>
               )}
@@ -1071,7 +1008,7 @@ export default function App() {
                   onStorage={readDockerStorage}
                 />
               ) : (
-                <section className="panel empty">
+                <section className="empty">
                   {dockerError || "Loading Docker…"}
                 </section>
               )}
@@ -1089,43 +1026,27 @@ export default function App() {
           )}
           {page === "Settings" && (
             <>
-              <section className="panel">
-                <h2>Appearance</h2>
-                <p>Theme is stored in this browser.</p>
-                <button
-                  className="button secondary"
-                  onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-                >
-                  Use {theme === "dark" ? "light" : "dark"} theme
-                </button>
-              </section>
               {settings ? (
                 <SettingsPanel view={settings} onSave={saveSettings} />
               ) : (
-                <section className="panel empty">
+                <section className="empty">
                   {settingsError || "Loading settings…"}
                 </section>
               )}
             </>
           )}
-          {unavailable && (
-            <section className="panel empty-state">
-              <CircleHelp size={30} />
-              <h2>{page} is unavailable</h2>
-              <p>
-                This module is still under development. No simulated production
-                data is shown.
-              </p>
-              <button
-                className="button secondary"
-                onClick={() => setPage("Overview")}
-              >
-                Back to overview
-              </button>
-            </section>
-          )}
         </div>
       </main>
+      <footer className="statusbar">
+        <span>{window.location.host}</span>
+        <span>
+          Collection interval:{" "}
+          {settings?.active.collection_interval ??
+            (settingsError ? "unavailable" : "loading…")}
+        </span>
+        {system && <span>{system.os}</span>}
+        {system && <span>up {formatUptime(system.uptime_seconds)}</span>}
+      </footer>
       {actionToast && (
         <div
           className={`action-toast ${actionToast.kind}`}
@@ -1138,6 +1059,22 @@ export default function App() {
   );
 }
 
+function overviewDisks(mounts: Mount[]): DiskUsage[] {
+  const seen = new Set<string>();
+  return [...mounts]
+    .sort(
+      (a, b) =>
+        Number(b.mount_point === "/") - Number(a.mount_point === "/") ||
+        (b.usage?.total_bytes ?? 0) - (a.usage?.total_bytes ?? 0),
+    )
+    .flatMap((mount) => {
+      if (!mount.usage || seen.has(mount.source)) return [];
+      seen.add(mount.source);
+      return [{ ...mount.usage, mount_point: mount.mount_point }];
+    })
+    .slice(0, 3);
+}
+
 function HistoryChart({
   points,
   memoryTotalBytes,
@@ -1146,7 +1083,7 @@ function HistoryChart({
   memoryTotalBytes: number | null;
 }) {
   const data = points.map((point) => ({
-    time: new Date(point.at).toLocaleString(),
+    at: point.at,
     cpu: point.cpu,
     memory:
       memoryTotalBytes && memoryTotalBytes > 0
@@ -1154,57 +1091,28 @@ function HistoryChart({
         : null,
   }));
   return (
-    <section className="panel">
-      <div className="panel-heading">
-        <div>
-          <h2>Resource history</h2>
-          <p>Saved local samples and live readings from this host.</p>
-        </div>
-        <span className="count">{points.length} samples</span>
-      </div>
+    <Pane
+      title={
+        <>
+          History: <span className="tone-green">CPU</span> /{" "}
+          <span className="tone-cyan">memory</span>
+        </>
+      }
+      tone="plain"
+      meta={<span>{points.length} samples</span>}
+    >
       {points.length < 2 ? (
         <p className="empty">Waiting for another sample…</p>
       ) : (
-        <div className="chart">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={data}>
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" />
-              <XAxis dataKey="time" stroke="var(--muted)" tickLine={false} />
-              <YAxis
-                domain={[0, 100]}
-                stroke="var(--muted)"
-                tickLine={false}
-                unit="%"
-              />
-              <Tooltip
-                contentStyle={{
-                  background: "var(--surface)",
-                  borderColor: "var(--line)",
-                  borderRadius: 10,
-                }}
-              />
-              <Line
-                type="monotone"
-                dataKey="cpu"
-                name="CPU"
-                stroke="#58a6ff"
-                strokeWidth={2}
-                dot={false}
-                connectNulls={false}
-              />
-              <Line
-                type="monotone"
-                dataKey="memory"
-                name="Memory"
-                stroke="#44d3a7"
-                strokeWidth={2}
-                dot={false}
-              />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
+        <HistoryPlot
+          data={data}
+          filled={{ key: "cpu", name: "CPU" }}
+          line={{ key: "memory", name: "Memory" }}
+          percent
+          format={(value) => `${Math.round(value)}%`}
+        />
       )}
-    </section>
+    </Pane>
   );
 }
 
@@ -1229,28 +1137,24 @@ function OverviewExtras({
     .sort((a, b) => (b.cpu_percent ?? -1) - (a.cpu_percent ?? -1))
     .slice(0, 5);
   return (
-    <div className="overview-grid">
-      <section className="panel">
-        <div className="panel-heading">
-          <h2>Top processes</h2>
-          <button className="button secondary" onClick={() => go("Processes")}>
-            View all
+    <>
+      <Pane
+        title="Top processes"
+        tone="yellow"
+        meta={
+          <button className="link" onClick={() => go("Processes")}>
+            all processes
           </button>
-        </div>
+        }
+      >
         {top.length ? (
-          <ul className="summary-list">
+          <ul className="lines">
             {top.map((item) => (
-              <li key={item.pid}>
-                <span>
-                  {item.name}
-                  <small className="subtle">
-                    PID {item.pid} · {item.owner}
-                  </small>
-                </span>
-                <strong>
-                  {item.cpu_percent === null
-                    ? "Unavailable"
-                    : `${Math.round(item.cpu_percent)}%`}
+              <li key={item.pid} className="with-lead">
+                <span className="muted">{item.pid}</span>
+                <span>{item.name}</span>
+                <strong className="tone-green">
+                  {formatPercent(item.cpu_percent)}
                 </strong>
               </li>
             ))}
@@ -1263,25 +1167,33 @@ function OverviewExtras({
                 : "Loading processes…")}
           </p>
         )}
-      </section>
-      <section className="panel">
-        <div className="panel-heading">
-          <h2>Recent activity</h2>
-          <button className="button secondary" onClick={() => go("Activity")}>
-            View all
+      </Pane>
+      <Pane
+        title="Recent activity"
+        tone="cyan"
+        meta={
+          <button className="link" onClick={() => go("Activity")}>
+            all activity
           </button>
-        </div>
+        }
+      >
         {events.length ? (
-          <ul className="summary-list">
-            {events.slice(0, 5).map((event, index) => (
-              <li key={`${event.at}-${index}`}>
-                <span>
-                  {event.type}
-                  <small className="subtle">
-                    {event.module} · {new Date(event.at).toLocaleString()}
-                  </small>
+          <ul className="lines">
+            {events.slice(0, 6).map((event, index) => (
+              <li key={`${event.at}-${index}`} className="with-lead">
+                <span
+                  className="muted"
+                  title={new Date(event.at).toLocaleString()}
+                >
+                  {new Date(event.at).toLocaleTimeString([], {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
                 </span>
-                <strong>{event.outcome}</strong>
+                <span>{event.type}</span>
+                <span className={`badge ${outcomeBadge(event.outcome)}`}>
+                  {event.outcome}
+                </span>
               </li>
             ))}
           </ul>
@@ -1291,7 +1203,7 @@ function OverviewExtras({
               (activityLoaded ? "No activity recorded." : "Loading activity…")}
           </p>
         )}
-      </section>
-    </div>
+      </Pane>
+    </>
   );
 }

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { formatBytes, formatPercent } from "./components";
+import { loadTone, Meter, Pane, Stats } from "./ui";
 import { useConfirmationDialog } from "./useConfirmationDialog";
 
 export type Process = {
@@ -97,150 +98,181 @@ export default function ProcessPanel({
       setBusy(false);
     }
   };
+  const inState = (state: string) =>
+    processes.filter((item) => item.state === state).length;
   return (
-    <section className="panel">
-      <div className="panel-heading">
-        <div>
-          <h2>Running processes</h2>
-          <p>
+    <>
+      {processes.length > 0 && (
+        <Stats
+          items={[
+            { label: "processes", value: processes.length },
+            { label: "running", value: inState("running"), tone: "cyan" },
+            { label: "sleeping", value: inState("sleeping"), tone: "plain" },
+          ]}
+        />
+      )}
+      <Pane
+        title="Running processes"
+        meta={
+          <>
+            <span>{visible.length} shown</span>
+          </>
+        }
+        description={
+          <>
             Local process inventory. Termination is limited to configured
             development process names.
-          </p>
-        </div>
-        <span className="count">{visible.length} shown</span>
-      </div>
-      <div className="filters">
-        <label>
-          Search processes
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Name, PID, owner, state"
-          />
-        </label>
-        <label>
-          Sort by
-          <select
-            value={sort}
-            onChange={(event) => setSort(event.target.value as typeof sort)}
-          >
-            <option value="cpu">CPU usage</option>
-            <option value="memory">Memory usage</option>
-            <option value="pid">PID</option>
-          </select>
-        </label>
-      </div>
-      {actionError && (
-        <p role="alert" className="error">
-          {actionError}
-        </p>
-      )}
-      {actionMessage && <p role="status">{actionMessage}</p>}
-      {visible.length === 0 ? (
-        <p className="empty">No processes match this search.</p>
-      ) : (
-        <div className="table-wrap" tabIndex={0}>
-          <table>
-            <thead>
-              <tr>
-                <th>PID</th>
-                <th>Process</th>
-                <th>Owner</th>
-                <th>State</th>
-                <th>CPU</th>
-                <th>Memory</th>
-                <th>Started</th>
-                {onTerminate && <th>Action</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map((process) => (
-                <tr key={process.pid}>
-                  <td className="mono strong">{process.pid}</td>
-                  <td>
-                    {process.name}
-                    <small className="subtle">Parent {process.ppid}</small>
-                  </td>
-                  <td>{process.owner}</td>
-                  <td>{process.state}</td>
-                  <td>{formatPercent(process.cpu_percent)}</td>
-                  <td>
-                    {formatBytes(process.memory_bytes)}
-                    <small className="subtle">
-                      {formatPercent(process.memory_percent)}
-                    </small>
-                  </td>
-                  <td>{new Date(process.start_time).toLocaleString()}</td>
-                  {onTerminate && (
-                    <td>
-                      {allowedNames.includes(process.name) &&
-                      process.pid > 2 &&
-                      (process.start_ticks ?? 0) > 0 ? (
-                        <button
-                          className="button secondary"
-                          aria-label={`Terminate PID ${process.pid}`}
-                          onClick={() => {
-                            setSelected(process);
-                            setConfirmation("");
-                            setActionError("");
-                          }}
-                        >
-                          Terminate
-                        </button>
-                      ) : (
-                        <span className="subtle">Unavailable</span>
-                      )}
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {selected && (
-        <div className="dialog-backdrop">
-          <div
-            ref={dialogRef}
-            onKeyDown={onDialogKeyDown}
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="terminate-title"
-            className="panel confirm-dialog"
-          >
-            <h2 id="terminate-title">Terminate {selected.name}?</h2>
-            <p>
-              PID {selected.pid} · {selected.owner}. This sends SIGTERM only if
-              the process still matches its original identity.
-            </p>
-            <label htmlFor="terminate-confirm">
-              Type TERMINATE {selected.pid} to confirm
-            </label>
+          </>
+        }
+      >
+        <div className="filters">
+          <label>
+            Search processes
             <input
-              id="terminate-confirm"
-              value={confirmation}
-              onChange={(event) => setConfirmation(event.target.value)}
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Name, PID, owner, state"
             />
-            <div className="filters">
-              <button
-                className="button secondary"
-                disabled={busy}
-                onClick={closeDialog}
-              >
-                Cancel
-              </button>
-              <button
-                className="button primary"
-                disabled={busy || confirmation !== `TERMINATE ${selected.pid}`}
-                onClick={() => void act()}
-              >
-                Confirm termination
-              </button>
+          </label>
+          <label>
+            Sort by
+            <select
+              value={sort}
+              onChange={(event) => setSort(event.target.value as typeof sort)}
+            >
+              <option value="cpu">CPU usage</option>
+              <option value="memory">Memory usage</option>
+              <option value="pid">PID</option>
+            </select>
+          </label>
+        </div>
+        {actionError && (
+          <p role="alert" className="error">
+            {actionError}
+          </p>
+        )}
+        {actionMessage && (
+          <p role="status" className="message">
+            {actionMessage}
+          </p>
+        )}
+        {visible.length === 0 ? (
+          <p className="empty">No processes match this search.</p>
+        ) : (
+          <div className="table-wrap" tabIndex={0}>
+            <table>
+              <thead>
+                <tr>
+                  <th>PID</th>
+                  <th>Process</th>
+                  <th>Owner</th>
+                  <th>State</th>
+                  <th>CPU</th>
+                  <th>Memory</th>
+                  <th>Started</th>
+                  {onTerminate && <th>Action</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((process) => (
+                  <tr key={process.pid}>
+                    <td className="mono strong">{process.pid}</td>
+                    <td>
+                      {process.name}
+                      <small className="subtle">Parent {process.ppid}</small>
+                    </td>
+                    <td>{process.owner}</td>
+                    <td>{process.state}</td>
+                    <td>
+                      <div className="cell-meter">
+                        <Meter percent={process.cpu_percent} />
+                        <span
+                          className={`tone-${loadTone(process.cpu_percent)}`}
+                        >
+                          {formatPercent(process.cpu_percent)}
+                        </span>
+                      </div>
+                    </td>
+                    <td>
+                      {formatBytes(process.memory_bytes)}
+                      <small className="subtle">
+                        {formatPercent(process.memory_percent)}
+                      </small>
+                    </td>
+                    <td>{new Date(process.start_time).toLocaleString()}</td>
+                    {onTerminate && (
+                      <td>
+                        {allowedNames.includes(process.name) &&
+                        process.pid > 2 &&
+                        (process.start_ticks ?? 0) > 0 ? (
+                          <button
+                            className="button secondary"
+                            aria-label={`Terminate PID ${process.pid}`}
+                            onClick={() => {
+                              setSelected(process);
+                              setConfirmation("");
+                              setActionError("");
+                            }}
+                          >
+                            Terminate
+                          </button>
+                        ) : (
+                          <span className="subtle">Unavailable</span>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {selected && (
+          <div className="dialog-backdrop">
+            <div
+              ref={dialogRef}
+              onKeyDown={onDialogKeyDown}
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="terminate-title"
+              className="confirm-dialog"
+            >
+              <h2 id="terminate-title">Terminate {selected.name}?</h2>
+              <p>
+                PID {selected.pid} · {selected.owner}. This sends SIGTERM only
+                if the process still matches its original identity.
+              </p>
+              <label htmlFor="terminate-confirm">
+                Type TERMINATE {selected.pid} to confirm
+              </label>
+              <input
+                id="terminate-confirm"
+                value={confirmation}
+                onChange={(event) => setConfirmation(event.target.value)}
+              />
+              <div className="filters">
+                <button
+                  className="button secondary"
+                  disabled={busy}
+                  onClick={closeDialog}
+                >
+                  Cancel
+                </button>
+                <button
+                  className="button danger"
+                  disabled={
+                    busy || confirmation !== `TERMINATE ${selected.pid}`
+                  }
+                  onClick={() => void act()}
+                >
+                  Confirm termination
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
-    </section>
+        )}
+      </Pane>
+    </>
   );
 }

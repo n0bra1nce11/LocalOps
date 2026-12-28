@@ -1,5 +1,9 @@
 # Architectural decisions
 
+## ADR-020 — Console dashboard presentation
+
+Adopt the owner's Console-theme UI from the separate `LocalOps-console` clone while retaining the existing REST contracts, local collectors, authentication and controlled action policies. The interface uses bordered panes, segmented meters, a responsive top navigation and dark/light terminal-inspired palettes. Bundle pinned `@fontsource/jetbrains-mono` 5.2.8 (OFL-1.1) in the embedded frontend so fonts work offline; remove the unused Lucide dependency. A keyboard skip link bypasses the ten-item navigation, and narrow screens place storage values below their meters to prevent clipping. The top navigation replaces the earlier collapsible sidebar at the owner's request. Manual assistive-technology testing of this revision is a release gate.
+
 ## ADR-019 — committed full-text third-party notices
 
 Include full license texts for the executable's imported Go modules and the production frontend's installed npm dependency tree in a single committed `THIRD_PARTY_NOTICES.txt`. Generate it from the local pinned dependency trees and fail CI/candidate packaging when `make check-notices` detects drift. Include upstream MIT text for `victory-vendor` 36.9.2 because its npm package omits a root license file; include its vendored D3 license files and quickselect attribution, since its package-level `MIT AND ISC` label omits a BSD-3-Clause vendored component. This keeps candidate bundles offline and reviewable. It does not settle project-source ownership or GPL corresponding-source delivery for a public binary.

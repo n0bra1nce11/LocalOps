@@ -1,14 +1,7 @@
 import { useMemo, useState } from "react";
 import { formatBytes } from "./components";
-import {
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import HistoryPlot from "./HistoryPlot";
+import { Pane } from "./ui";
 
 export type NetworkHistorySample = {
   at: string;
@@ -63,6 +56,10 @@ export function sortInterfaces(
   });
 }
 
+function rate(value: number | null): string {
+  return value === null ? "Unavailable" : `${formatBytes(value)}/s`;
+}
+
 export default function NetworkPanel({
   interfaces,
   onHistory,
@@ -96,23 +93,50 @@ export default function NetworkPanel({
   };
   const chartData =
     history?.map((item) => ({
-      at: new Date(item.at).toLocaleString(),
+      at: item.at,
       download: item.download_bytes_per_second,
       upload: item.upload_bytes_per_second,
     })) ?? [];
   return (
     <>
-      <section className="panel">
-        <div className="panel-heading">
-          <div>
-            <h2>Local network interfaces</h2>
-            <p>
-              Addresses and transfer counters from this machine. No remote
-              discovery.
-            </p>
-          </div>
-          <span className="count">{visible.length} shown</span>
+      {interfaces.some((item) => item.status === "up") && (
+        <div className="grid-3">
+          {interfaces
+            .filter((item) => item.status === "up")
+            .sort(
+              (a, b) =>
+                b.received_bytes +
+                b.transmitted_bytes -
+                a.received_bytes -
+                a.transmitted_bytes,
+            )
+            .slice(0, 3)
+            .map((item) => (
+              <Pane key={item.name} title={item.name} tone="cyan">
+                <dl className="facts compact">
+                  <dt>↓ download</dt>
+                  <dd>{rate(item.download_bytes_per_second)}</dd>
+                  <dt>↑ upload</dt>
+                  <dd>{rate(item.upload_bytes_per_second)}</dd>
+                </dl>
+              </Pane>
+            ))}
         </div>
+      )}
+      <Pane
+        title="Local network interfaces"
+        meta={
+          <>
+            <span>{visible.length} shown</span>
+          </>
+        }
+        description={
+          <>
+            Addresses and transfer counters from this machine. No remote
+            discovery.
+          </>
+        }
+      >
         <div className="filters">
           <label>
             Search interfaces
@@ -157,12 +181,12 @@ export default function NetworkPanel({
                     <td className="mono strong">{item.name}</td>
                     <td>
                       <span
-                        className={`badge ${item.status === "up" ? "safe" : "warn"}`}
+                        className={`badge ${item.status === "up" ? "safe" : ""}`}
                       >
                         {item.status}
                       </span>
                     </td>
-                    <td className="mono">
+                    <td className="wrap">
                       {item.addresses.length
                         ? item.addresses.join(", ")
                         : "Unavailable"}
@@ -177,34 +201,24 @@ export default function NetworkPanel({
                         ? formatBytes(item.transmitted_bytes)
                         : "Unavailable"}
                     </td>
-                    <td>
-                      {item.download_bytes_per_second === null
-                        ? "Unavailable"
-                        : `${formatBytes(item.download_bytes_per_second)}/s`}
-                    </td>
-                    <td>
-                      {item.upload_bytes_per_second === null
-                        ? "Unavailable"
-                        : `${formatBytes(item.upload_bytes_per_second)}/s`}
-                    </td>
+                    <td>{rate(item.download_bytes_per_second)}</td>
+                    <td>{rate(item.upload_bytes_per_second)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
-      </section>
+      </Pane>
       {onHistory && (
-        <section className="panel">
-          <div className="panel-heading">
-            <div>
-              <h2>Bandwidth history</h2>
-              <p>
-                Saved local interface samples, collected about once per minute.
-              </p>
-            </div>
-            {history && <span className="count">{history.length} samples</span>}
-          </div>
+        <Pane
+          title="Bandwidth history"
+          tone="cyan"
+          meta={<>{history && <span>{history.length} samples</span>}</>}
+          description={
+            <>Saved local interface samples, collected about once per minute.</>
+          }
+        >
           <div className="filters">
             <label>
               Interface
@@ -240,44 +254,14 @@ export default function NetworkPanel({
             (history.length < 2 ? (
               <p className="empty">Waiting for another saved sample.</p>
             ) : (
-              <div className="chart">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={chartData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" />
-                    <XAxis
-                      dataKey="at"
-                      stroke="var(--muted)"
-                      tickLine={false}
-                    />
-                    <YAxis stroke="var(--muted)" tickLine={false} />
-                    <Tooltip
-                      contentStyle={{
-                        background: "var(--surface)",
-                        borderColor: "var(--line)",
-                        borderRadius: 10,
-                      }}
-                    />
-                    <Line
-                      type="monotone"
-                      dataKey="download"
-                      name="Download B/s"
-                      stroke="#58a6ff"
-                      dot={false}
-                      connectNulls={false}
-                    />
-                    <Line
-                      type="monotone"
-                      dataKey="upload"
-                      name="Upload B/s"
-                      stroke="#44d3a7"
-                      dot={false}
-                      connectNulls={false}
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
+              <HistoryPlot
+                data={chartData}
+                filled={{ key: "download", name: "Download" }}
+                line={{ key: "upload", name: "Upload" }}
+                format={(value) => `${formatBytes(value)}/s`}
+              />
             ))}
-        </section>
+        </Pane>
       )}
     </>
   );

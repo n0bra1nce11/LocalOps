@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Integrated the owner's Console dashboard redesign, including responsive top navigation, compact metric panes, segmented meters, and an offline bundled JetBrains Mono font.
+- Added a keyboard skip link and prevented long storage values from clipping on narrow screens.
+
 - Improved light-theme contrast for green status badges after a live-data axe regression in the keyboard browser journey.
 
 - Selected GPL-3.0-only for LocalOps project code and included the license in candidate bundles.
