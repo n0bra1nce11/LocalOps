@@ -89,7 +89,9 @@ func Open(path string) (*Store, error) {
 		`CREATE INDEX IF NOT EXISTS network_samples_name_at ON network_samples(name,at_ms)`,
 		`CREATE TABLE IF NOT EXISTS port_baseline (id INTEGER PRIMARY KEY CHECK(id=1), saved_at_ms INTEGER NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS port_baseline_bindings (protocol TEXT NOT NULL, family TEXT NOT NULL, address TEXT NOT NULL, port INTEGER NOT NULL, binding TEXT NOT NULL, PRIMARY KEY(protocol,family,address,port))`,
-		`PRAGMA user_version=3`,
+		`CREATE TABLE IF NOT EXISTS alert_rules (id INTEGER PRIMARY KEY CHECK(id=1), disk_high INTEGER NOT NULL, service_failed INTEGER NOT NULL, container_unhealthy INTEGER NOT NULL, desktop INTEGER NOT NULL)`,
+		`CREATE TABLE IF NOT EXISTS alert_state (rule TEXT NOT NULL, target TEXT NOT NULL, acknowledged INTEGER NOT NULL DEFAULT 0, fired_at_ms INTEGER NOT NULL, PRIMARY KEY(rule,target))`,
+		`PRAGMA user_version=4`,
 	} {
 		if _, err := db.ExecContext(ctx, statement); err != nil {
 			db.Close()
@@ -209,7 +211,7 @@ func (s *Store) RecordEvent(ctx context.Context, event Event) error {
 	if event.At.IsZero() {
 		return errors.New("event timestamp required")
 	}
-	if !map[string]bool{"startup": true, "shutdown": true, "module_error": true, "module_recovered": true, "read_error": true, "action_request": true, "action_outcome": true, "authorization_failure": true, "config_change": true, "port_new": true}[event.Type] {
+	if !map[string]bool{"startup": true, "shutdown": true, "module_error": true, "module_recovered": true, "read_error": true, "action_request": true, "action_outcome": true, "authorization_failure": true, "config_change": true, "port_new": true, "alert_transition": true, "service_change": true, "container_change": true}[event.Type] {
 		return errors.New("invalid event type")
 	}
 	if event.Module == "" || len(event.Module) > 64 || event.Outcome == "" || len(event.Outcome) > 64 || len(event.Target) > 256 || strings.ContainsAny(event.Module+event.Outcome+event.Target, "\r\n\x00") {

@@ -191,10 +191,37 @@ func main() {
 		observe("storage", err == nil)
 		return items, err
 	}
+	alertRules, err := dataStore.LoadAlertRules(context.Background())
+	if err != nil {
+		log.Warn("alert rules unavailable; defaults disabled", "error", err)
+	}
+	alertEngine := observability.NewAlertEngine()
+	if activeAlerts, loadErr := dataStore.ActiveAlerts(context.Background()); loadErr == nil {
+		alertEngine.Restore(activeAlerts)
+	} else {
+		log.Warn("alert state unavailable", "error", loadErr)
+	}
+	alertController := &observability.AlertController{Rules: alertRules, SaveRules: dataStore.SaveAlertRules, SaveAck: dataStore.AcknowledgeAlert}
+	alertController.Monitor = &observability.AlertMonitor{Engine: alertEngine, Save: dataStore.SaveAlertTransition,
+		Notify: func(ctx context.Context, alert observability.Alert) error {
+			if !alertController.Rules.Desktop {
+				return nil
+			}
+			err := (observability.DesktopNotifier{}).Notify(ctx, alert)
+			if err != nil {
+				alertController.DesktopStatus = "unavailable"
+				log.Warn("desktop notification unavailable", "error", err)
+			} else {
+				alertController.DesktopStatus = "available"
+			}
+			return err
+		},
+	}
+	changeMonitor := &observability.ChangeMonitor{Observer: &observability.ChangeObserver{}, Record: dataStore.RecordChanges}
 	streamShutdown := make(chan struct{})
-	sources := httpapi.Sources{System: systemCollector, SystemStreamInterval: cfg.CollectionInterval, StreamShutdown: streamShutdown, Services: serviceRead, ServiceLogs: serviceLogsReader.Read, Docker: dockerRead, DockerStats: dockerStatsCollector.Read, DockerDetails: dockerDetailsReader.Read, DockerLogs: dockerLogsReader.Read, DockerStorage: dockerDiskUsage.Read, Audit: dataStore.RecordEvent, SettingsRead: settingsRead, SettingsWrite: settingsWrite, TerminateProcess: processTerminator, DockerAction: dockerAction, ServiceAction: serviceAction, Ports: portRead, PortBaselineRead: func(context.Context) (observability.PortBaselineView, error) { return portController.View(), nil }, PortBaselineSave: portController.SaveBaseline, Processes: processRead, Network: networkRead, NetworkHistory: dataStore.NetworkHistory, Storage: storageRead, Partitions: func(ctx context.Context) ([]storage.Partition, error) {
+	sources := httpapi.Sources{System: systemCollector, SystemStreamInterval: cfg.CollectionInterval, StreamShutdown: streamShutdown, Services: serviceRead, ServiceLogs: serviceLogsReader.Read, Docker: dockerRead, DockerStats: dockerStatsCollector.Read, DockerDetails: dockerDetailsReader.Read, DockerLogs: dockerLogsReader.Read, DockerStorage: dockerDiskUsage.Read, Audit: dataStore.RecordEvent, SettingsRead: settingsRead, SettingsWrite: settingsWrite, TerminateProcess: processTerminator, DockerAction: dockerAction, ServiceAction: serviceAction, Ports: portRead, PortBaselineRead: func(context.Context) (observability.PortBaselineView, error) { return portController.View(), nil }, PortBaselineSave: portController.SaveBaseline, AlertRead: func(context.Context) (observability.AlertView, error) { return alertController.View(), nil }, AlertRulesSave: alertController.SetRules, AlertAcknowledge: alertController.Acknowledge, Processes: processRead, Network: networkRead, NetworkHistory: dataStore.NetworkHistory, Storage: storageRead, Partitions: func(ctx context.Context) ([]storage.Partition, error) {
 		return storage.CollectPartitions(ctx, "/sys/class/block")
-	}, HomeScan: homeScan, History: dataStore.History, Activity: dataStore.Events}
+	}, HomeScan: homeScan, History: dataStore.History, Activity: dataStore.Events, Timeline: dataStore.Timeline}
 	applyDisabledModules(cfg, &sources)
 	server := newHTTPServer(cfg.Listen, auth.NewManager(credential), sources)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -224,6 +251,55 @@ func main() {
 			}
 		}()
 	}
+	go func() {
+		ticker := time.NewTicker(30 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				rules := alertController.View().Rules
+				sampleCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+				var mounts []storage.Mount
+				storageAvailable := false
+				var serviceSnapshot services.Snapshot
+				var dockerSnapshot docker.Snapshot
+				if rules.DiskHigh && !moduleDisabled(cfg, "Storage") {
+					if result, err := storageRead(sampleCtx); err == nil {
+						mounts = result
+						storageAvailable = true
+					}
+				}
+				if !moduleDisabled(cfg, "Services") {
+					serviceSnapshot = serviceRead(sampleCtx)
+				}
+				if !moduleDisabled(cfg, "Docker") {
+					dockerSnapshot = dockerRead(sampleCtx)
+				}
+				if rules.DiskHigh || rules.ServiceFailed || rules.ContainerUnhealthy {
+					if err := alertController.Tick(sampleCtx, observability.CompleteConditions(alertController.View().Active, observability.Conditions(rules, mounts, serviceSnapshot, dockerSnapshot), storageAvailable, serviceSnapshot, dockerSnapshot)); err != nil {
+						log.Warn("alert observation failed", "error", err)
+					}
+				}
+				started := make(map[string]time.Time)
+				if dockerSnapshot.Status == "available" {
+					for i, container := range dockerSnapshot.Containers {
+						if i >= 64 {
+							break
+						}
+						if details, err := dockerDetailsReader.Read(sampleCtx, container.ID); err == nil && details.StartedAt != nil {
+							started[container.ID] = *details.StartedAt
+						}
+					}
+				}
+				if err := changeMonitor.Tick(sampleCtx, serviceSnapshot, dockerSnapshot, started); err != nil {
+					log.Warn("change observation failed", "error", err)
+				}
+				cancel()
+			}
+		}
+	}()
 	collected := make(chan struct{})
 	go func() {
 		defer close(collected)

@@ -47,17 +47,17 @@
 
 **Files:** `internal/observability/alerts.go`, store migration/methods, `internal/observability/notifications.go`, worker and API tests, Settings/Overview UI tests.
 
-- [ ] Write failing tests for disk threshold/hysteresis, failed service, unhealthy container, two-sample transitions, acknowledgement, unavailable inputs and notification cooldown.
-- [ ] Implement persisted rule/episode state with an independent bounded sampler; keep alert rules and desktop delivery off by default.
-- [ ] Test a fake session D-Bus notification service before adding a narrow `org.freedesktop.Notifications.Notify` adapter; never invoke a real host notification in tests.
-- [ ] Add authenticated alert reads and guarded rule/acknowledgement writes; test auth, CSRF and body limits before implementation.
-- [ ] Add rule controls and alert status to Settings/Overview; test frontend behavior, run full relevant suites, document and commit.
+- [x] Write failing tests for disk threshold/hysteresis, failed service, unhealthy container, two-sample transitions, acknowledgement, unavailable inputs and notification cooldown.
+- [x] Implement persisted rule/episode state with an independent bounded sampler; keep alert rules and desktop delivery off by default.
+- [x] Test a fake session D-Bus notification service before adding a narrow `org.freedesktop.Notifications.Notify` adapter; never invoke a real host notification in tests.
+- [x] Add authenticated alert reads and guarded rule/acknowledgement writes; test auth, CSRF and body limits before implementation.
+- [x] Add rule controls and alert status to Settings/Overview; test frontend behavior, run full relevant suites, document and commit.
 
 ## Task 4 — Event timeline and final verification
 
 **Files:** event store/observer tests, `web/src/HistoryPlot.tsx`, Overview/System/Activity UI tests, API/docs.
 
-- [ ] Write failing tests for service failure/recovery, container restart/health changes, timeline ordering/filtering and bounded retention.
-- [ ] Persist only normalized transition metadata; add authenticated bounded timeline read.
-- [ ] Render accessible event markers/list beside CPU/memory charts with links to affected modules and explicit correlation wording; test light/dark and mobile behavior.
-- [ ] Run Go/Vitest/Playwright, race/vet, notices, audits and disposable idle benchmark; fix findings, update docs/progress/local handover, commit and push.
+- [x] Write failing tests for service failure/recovery, container restart/health changes, timeline ordering/filtering and bounded retention.
+- [x] Persist only normalized transition metadata; add authenticated bounded timeline read.
+- [x] Render accessible event markers/list beside CPU/memory charts with links to affected modules and explicit correlation wording; test light/dark and mobile behavior.
+- [x] Run Go/Vitest/Playwright, race/vet, notices, audits and disposable idle benchmark; fix findings, update docs/progress/local handover, commit and push.

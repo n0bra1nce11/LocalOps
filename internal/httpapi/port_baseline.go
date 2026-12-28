@@ -40,6 +40,7 @@ func registerPortBaselineRoutes(mux *http.ServeMux, listen string, manager *auth
 				writeError(w, "port baseline unavailable", http.StatusServiceUnavailable)
 				return
 			}
+			w.Header().Set("Cache-Control", "no-store")
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(view)
 			return
@@ -83,6 +84,7 @@ func registerPortBaselineRoutes(mux *http.ServeMux, listen string, manager *auth
 			writeError(w, "port baseline unavailable", http.StatusServiceUnavailable)
 			return
 		}
+		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(view)
 	})

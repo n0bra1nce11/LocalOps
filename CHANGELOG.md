@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added opt-in disk, failed-service and unhealthy-container alerts with persisted active episodes, acknowledgement, hysteresis, two-sample transitions and optional session D-Bus desktop delivery.
+- Added confirmed local listening-port baselines and new-binding detection without network scanning.
+- Added a bounded “What changed?” timeline beside resource history for new ports, service changes and container health/restart observations.
+
 - Integrated the owner's Console dashboard redesign, including responsive top navigation, compact metric panes, segmented meters, and an offline bundled JetBrains Mono font.
 - Added a keyboard skip link and prevented long storage values from clipping on narrow screens.
 

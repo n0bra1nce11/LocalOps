@@ -39,7 +39,11 @@ type HomeScanCollector func(context.Context) (storage.ScanResult, error)
 type NetworkCollector func(context.Context) ([]network.Interface, error)
 type HistoryReader func(context.Context, time.Time, int) ([]store.MetricSample, error)
 type NetworkHistoryReader func(context.Context, string, time.Time, int) ([]store.NetworkSample, error)
+type TimelineReader func(context.Context, time.Time, int) ([]store.Event, error)
 type ActivityReader func(context.Context, string, int) ([]store.Event, error)
+type AlertReader func(context.Context) (observability.AlertView, error)
+type AlertRulesWriter func(context.Context, observability.AlertRules) (observability.AlertView, error)
+type AlertAcknowledger func(context.Context, string, string) (observability.AlertView, error)
 type PortBaselineReader func(context.Context) (observability.PortBaselineView, error)
 type PortBaselineWriter func(context.Context) (observability.PortBaselineView, error)
 type ServiceCollector func(context.Context) services.Snapshot
@@ -69,6 +73,10 @@ type Sources struct {
 	History              HistoryReader
 	NetworkHistory       NetworkHistoryReader
 	Activity             ActivityReader
+	Timeline             TimelineReader
+	AlertRead            AlertReader
+	AlertRulesSave       AlertRulesWriter
+	AlertAcknowledge     AlertAcknowledger
 	PortBaselineRead     PortBaselineReader
 	PortBaselineSave     PortBaselineWriter
 	Services             ServiceCollector
@@ -111,6 +119,12 @@ func newHandler(listen string, manager *auth.Manager, sources Sources) http.Hand
 		_, _ = w.Write([]byte("{\"status\":\"ok\"}\n"))
 	})
 	if manager != nil {
+		if sources.Timeline != nil {
+			registerTimelineRoute(mux, manager, sources.Timeline)
+		}
+		if sources.AlertRead != nil {
+			registerAlertRoutes(mux, listen, manager, sources)
+		}
 		if sources.PortBaselineRead != nil {
 			registerPortBaselineRoutes(mux, listen, manager, sources)
 		}

@@ -814,7 +814,7 @@ it("keeps the signed-in view when logout fails", async () => {
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
   await waitFor(() =>
-    expect(screen.getByRole("alert").textContent).toContain("Sign out failed"),
+    expect(screen.getByText("Sign out failed. Try again.")).toBeTruthy(),
   );
   expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
 });

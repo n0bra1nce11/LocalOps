@@ -86,3 +86,38 @@ test("measures a cold authenticated dashboard render", async ({
     await context.close();
   }
 });
+
+test("saves a local port baseline and opts into a disk alert rule", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByLabel("Passphrase")
+    .fill("localops disposable browser test passphrase");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Ports", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Listening port baseline" }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: /^(Save|Replace) port baseline$/ })
+    .click();
+  await page
+    .getByLabel("Type SAVE PORT BASELINE to confirm")
+    .fill("SAVE PORT BASELINE");
+  await page.getByRole("button", { name: "Confirm baseline" }).click();
+  await expect(
+    page.getByRole("status").getByText("Port baseline saved."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Alert rules" }),
+  ).toBeVisible();
+  await page.getByLabel("Disk usage above 90%").check();
+  await page.getByRole("button", { name: "Save alert rules" }).click();
+  await expect(page.getByText("Alert rules saved.")).toBeVisible();
+  await page.getByRole("button", { name: "System", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "What changed?" }),
+  ).toBeVisible();
+});
