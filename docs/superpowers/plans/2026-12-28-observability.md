@@ -38,10 +38,10 @@
 
 **Files:** `cmd/localops/main.go`, `internal/httpapi/httpapi.go`, focused route/worker tests, `web/src/App.tsx` and a Ports component.
 
-- [ ] Write failing tests for authenticated baseline read, CSRF/Origin/confirmation on baseline creation, malformed bodies and unavailable collection.
-- [ ] Add an independent bounded port worker, wire the detector/store, then expose normalized baseline and new-port reads plus the narrow baseline replacement action.
-- [ ] Add a Ports UI for reviewing new bindings and setting the baseline; write rendering/action tests first.
-- [ ] Run relevant Go/Vitest/browser checks, audit no host writes, document and commit.
+- [x] Write failing tests for authenticated baseline read, CSRF/Origin/confirmation on baseline creation, malformed bodies and unavailable collection.
+- [x] Add an independent bounded port worker, wire the detector/store, then expose normalized baseline and new-port reads plus the narrow baseline replacement action.
+- [x] Add a Ports UI for reviewing new bindings and setting the baseline; write rendering/action tests first.
+- [x] Run relevant Go/Vitest/browser checks, audit no host writes, document and commit.
 
 ## Task 3 — Stateful rule engine and notification delivery
 

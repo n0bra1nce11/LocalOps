@@ -21,6 +21,7 @@ import (
 	"localops/internal/httpapi"
 	"localops/internal/management"
 	"localops/internal/network"
+	"localops/internal/observability"
 	"localops/internal/ports"
 	"localops/internal/processes"
 	"localops/internal/services"
@@ -159,6 +160,22 @@ func main() {
 		observe("ports", err == nil)
 		return items, err
 	}
+	portDetector := &observability.PortDetector{}
+	if baseline, configured, err := dataStore.LoadPortBaseline(context.Background()); err != nil {
+		log.Warn("port baseline unavailable", "error", err)
+	} else if configured {
+		portDetector.SetBaseline(baseline)
+	}
+	portController := &observability.PortController{
+		Detector: portDetector,
+		Collect:  portRead,
+		Save: func(ctx context.Context, bindings []observability.PortBinding) error {
+			return dataStore.SavePortBaseline(ctx, time.Now().UTC(), bindings)
+		},
+		Record: func(ctx context.Context, binding observability.PortBinding) error {
+			return dataStore.RecordEvent(ctx, store.Event{At: time.Now().UTC(), Type: "port_new", Module: "ports", Outcome: "observed", Target: binding.Key()})
+		},
+	}
 	processRead := func(ctx context.Context) ([]processes.Process, error) {
 		items, err := processCollector.List(ctx)
 		observe("processes", err == nil)
@@ -175,7 +192,7 @@ func main() {
 		return items, err
 	}
 	streamShutdown := make(chan struct{})
-	sources := httpapi.Sources{System: systemCollector, SystemStreamInterval: cfg.CollectionInterval, StreamShutdown: streamShutdown, Services: serviceRead, ServiceLogs: serviceLogsReader.Read, Docker: dockerRead, DockerStats: dockerStatsCollector.Read, DockerDetails: dockerDetailsReader.Read, DockerLogs: dockerLogsReader.Read, DockerStorage: dockerDiskUsage.Read, Audit: dataStore.RecordEvent, SettingsRead: settingsRead, SettingsWrite: settingsWrite, TerminateProcess: processTerminator, DockerAction: dockerAction, ServiceAction: serviceAction, Ports: portRead, Processes: processRead, Network: networkRead, NetworkHistory: dataStore.NetworkHistory, Storage: storageRead, Partitions: func(ctx context.Context) ([]storage.Partition, error) {
+	sources := httpapi.Sources{System: systemCollector, SystemStreamInterval: cfg.CollectionInterval, StreamShutdown: streamShutdown, Services: serviceRead, ServiceLogs: serviceLogsReader.Read, Docker: dockerRead, DockerStats: dockerStatsCollector.Read, DockerDetails: dockerDetailsReader.Read, DockerLogs: dockerLogsReader.Read, DockerStorage: dockerDiskUsage.Read, Audit: dataStore.RecordEvent, SettingsRead: settingsRead, SettingsWrite: settingsWrite, TerminateProcess: processTerminator, DockerAction: dockerAction, ServiceAction: serviceAction, Ports: portRead, PortBaselineRead: func(context.Context) (observability.PortBaselineView, error) { return portController.View(), nil }, PortBaselineSave: portController.SaveBaseline, Processes: processRead, Network: networkRead, NetworkHistory: dataStore.NetworkHistory, Storage: storageRead, Partitions: func(ctx context.Context) ([]storage.Partition, error) {
 		return storage.CollectPartitions(ctx, "/sys/class/block")
 	}, HomeScan: homeScan, History: dataStore.History, Activity: dataStore.Events}
 	applyDisabledModules(cfg, &sources)
@@ -183,6 +200,30 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go func() { <-ctx.Done(); close(streamShutdown) }()
+	if !moduleDisabled(cfg, "Ports") {
+		go func() {
+			ticker := time.NewTicker(15 * time.Second)
+			defer ticker.Stop()
+			failed := false
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					if !portController.View().Configured {
+						continue
+					}
+					sampleCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+					err := portController.Tick(sampleCtx)
+					cancel()
+					if err != nil && !failed {
+						log.Warn("port baseline observation failed", "error", err)
+					}
+					failed = err != nil
+				}
+			}
+		}()
+	}
 	collected := make(chan struct{})
 	go func() {
 		defer close(collected)

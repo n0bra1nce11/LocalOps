@@ -70,23 +70,31 @@ func Bindings(sockets []ports.Socket) []PortBinding {
 type PortDetector struct {
 	mu         sync.Mutex
 	configured bool
-	baseline   map[string]bool
+	baseline   map[string]PortBinding
 	seen       map[string]int
 	emitted    map[string]bool
+	current    map[string]PortBinding
+}
+
+type PortBaselineView struct {
+	Configured bool          `json:"configured"`
+	Bindings   []PortBinding `json:"bindings"`
+	New        []PortBinding `json:"new"`
 }
 
 func (d *PortDetector) SetBaseline(bindings []PortBinding) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.configured = true
-	d.baseline = make(map[string]bool, len(bindings))
+	d.baseline = make(map[string]PortBinding, len(bindings))
 	for _, item := range bindings {
 		if item.Valid() {
-			d.baseline[item.Key()] = true
+			d.baseline[item.Key()] = item
 		}
 	}
 	d.seen = make(map[string]int)
 	d.emitted = make(map[string]bool)
+	d.current = make(map[string]PortBinding)
 }
 
 func (d *PortDetector) Observe(bindings []PortBinding) []PortBinding {
@@ -102,13 +110,18 @@ func (d *PortDetector) Observe(bindings []PortBinding) []PortBinding {
 		d.emitted = make(map[string]bool)
 	}
 	current := make(map[string]bool, len(bindings))
+	d.current = make(map[string]PortBinding, len(bindings))
 	var events []PortBinding
 	for _, item := range bindings {
-		if !item.Valid() || d.baseline[item.Key()] || current[item.Key()] {
+		if !item.Valid() || current[item.Key()] {
 			continue
 		}
 		key := item.Key()
 		current[key] = true
+		d.current[key] = item
+		if _, baseline := d.baseline[key]; baseline {
+			continue
+		}
 		if d.seen[key] < 2 {
 			d.seen[key]++
 		}
@@ -125,4 +138,27 @@ func (d *PortDetector) Observe(bindings []PortBinding) []PortBinding {
 	}
 	sort.Slice(events, func(i, j int) bool { return events[i].Key() < events[j].Key() })
 	return events
+}
+
+func (d *PortDetector) Retry(item PortBinding) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	delete(d.emitted, item.Key())
+}
+
+func (d *PortDetector) View() PortBaselineView {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	view := PortBaselineView{Configured: d.configured, Bindings: make([]PortBinding, 0, len(d.baseline)), New: []PortBinding{}}
+	for _, item := range d.baseline {
+		view.Bindings = append(view.Bindings, item)
+	}
+	for key, item := range d.current {
+		if _, baseline := d.baseline[key]; !baseline && d.seen[key] >= 2 {
+			view.New = append(view.New, item)
+		}
+	}
+	sort.Slice(view.Bindings, func(i, j int) bool { return view.Bindings[i].Key() < view.Bindings[j].Key() })
+	sort.Slice(view.New, func(i, j int) bool { return view.New[i].Key() < view.New[j].Key() })
+	return view
 }

@@ -1,3 +1,7 @@
+# Post-V1 observability checkpoint (2026-12-28)
+
+The local port baseline core, SQLite persistence, bounded background worker, guarded GET/POST API and Ports-page confirmation UI are implemented on `feature/observability-11`. Fixture tests cover authentication, Origin, CSRF, strict request bodies, collection failures, baseline replacement, consecutive observation and duplicate suppression. Focused Go tests, Vitest component tests, TypeScript build and ESLint passed. Remaining in this increment: stateful alert rules, desktop delivery, changed-event timeline and full final verification. Version 1 release status is unchanged.
+
 # Progress
 
 Post-Version 1 observability checkpoint (2026-12-28, feature branch): Added the fixture-tested local port binding normalizer and two-observation detector in `internal/observability`, plus protected SQLite baseline persistence and a retained `port_new` event type. No baseline means no detection; a successful disappearance clears a pending or emitted episode; invalid baseline data is rejected without replacing the saved value. This does not yet collect in the background or expose a UI/API. The detector tests failed before implementation, then focused tests, full `go test ./...`, and focused race tests passed. Next: bounded background port sampling and an authenticated, CSRF-protected baseline action. No actual host service, container or process was changed.

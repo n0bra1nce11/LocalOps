@@ -8,6 +8,7 @@ import {
   type Socket,
   type SystemSnapshot,
 } from "./components";
+import PortBaselinePanel, { type PortBaselineView } from "./PortBaselinePanel";
 import ProcessPanel, {
   type Process,
   type ProcessActionRequest,
@@ -290,6 +291,10 @@ export default function App() {
   const [system, setSystem] = useState<SystemSnapshot | null>(null);
   const [sockets, setSockets] = useState<Socket[]>([]);
   const [portsLoaded, setPortsLoaded] = useState(false);
+  const [portBaseline, setPortBaseline] = useState<PortBaselineView | null>(
+    null,
+  );
+  const [portBaselineError, setPortBaselineError] = useState("");
   const [processes, setProcesses] = useState<Process[]>([]);
   const [processesLoaded, setProcessesLoaded] = useState(false);
   const [mounts, setMounts] = useState<Mount[]>([]);
@@ -380,6 +385,20 @@ export default function App() {
         }
       } catch {
         if (active) setPortsError("Port inventory is unavailable.");
+      }
+    };
+    const loadPortBaseline = async () => {
+      if (disabledRef.current.has("Ports")) return;
+      try {
+        const value = await readJSON<PortBaselineView>(
+          "/api/v1/ports/baseline",
+        );
+        if (active) {
+          setPortBaseline(value);
+          setPortBaselineError("");
+        }
+      } catch {
+        if (active) setPortBaselineError("Port baseline unavailable.");
       }
     };
     const loadProcesses = async () => {
@@ -502,6 +521,7 @@ export default function App() {
     };
     void loadSystem();
     void loadPorts();
+    void loadPortBaseline();
     void loadProcesses();
     void loadStorage();
     void loadNetwork();
@@ -540,6 +560,9 @@ export default function App() {
     const portsTimer = window.setInterval(() => {
       void loadPorts();
     }, 5000);
+    const baselineTimer = window.setInterval(() => {
+      void loadPortBaseline();
+    }, 15000);
     const processTimer = window.setInterval(() => {
       void loadProcesses();
     }, 5000);
@@ -563,6 +586,7 @@ export default function App() {
       stream?.close();
       if (systemTimer !== undefined) window.clearInterval(systemTimer);
       window.clearInterval(portsTimer);
+      window.clearInterval(baselineTimer);
       window.clearInterval(processTimer);
       window.clearInterval(storageTimer);
       window.clearInterval(networkTimer);
@@ -607,6 +631,8 @@ export default function App() {
       setSystem(null);
       setSockets([]);
       setPortsLoaded(false);
+      setPortBaseline(null);
+      setPortBaselineError("");
       setProcesses([]);
       setProcessesLoaded(false);
       setMounts([]);
@@ -621,6 +647,15 @@ export default function App() {
     } catch {
       setSignOutError("Sign out failed. Try again.");
     }
+  };
+  const savePortBaseline = async () => {
+    const value = await readJSON<PortBaselineView>("/api/v1/ports/baseline", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+      body: JSON.stringify({ confirmation: "SAVE PORT BASELINE" }),
+    });
+    setPortBaseline(value);
+    setPortBaselineError("");
   };
   const saveSettings = async (
     values: SettingsValues,
@@ -909,6 +944,11 @@ export default function App() {
                   {portsError}
                 </p>
               )}
+              <PortBaselinePanel
+                view={portBaseline}
+                error={portBaselineError}
+                onSave={savePortBaseline}
+              />
               <PortsPanel sockets={sockets} docker={docker} />
             </>
           )}
