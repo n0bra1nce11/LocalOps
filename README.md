@@ -4,7 +4,7 @@
 
 LocalOps runs as an unprivileged user and serves a React interface from a single Go executable. It listens on `127.0.0.1:9876` by default, stores history in local SQLite, and needs no cloud account or external telemetry. Optional management actions are disabled until you explicitly allow individual targets.
 
-> **Release status:** Version 1 engineering acceptance is complete, but the verified binary and matching source archives have not been published. See the [acceptance review](docs/V1_GATE_REVIEW.md).
+> **Release status:** Version 1 includes the local alert, port-baseline and change-timeline features. The previous candidate predates them; a final matching binary/source candidate and public release are pending. See the [acceptance review](docs/V1_GATE_REVIEW.md).
 
 ## What it shows
 
@@ -25,13 +25,13 @@ The Console interface has responsive top navigation, dark and light themes, sear
 
 ## Local change detection and alerts
 
-The current source includes three post-Version 1 features:
+Version 1 also includes three local observability features:
 
 - On **Ports**, review the local listening inventory and choose **Save port baseline**. Type `SAVE PORT BASELINE` to confirm. A new TCP/UDP binding appears after two successful 15-second observations. Wildcard and other non-loopback bindings are labeled as local observations, not confirmed external reachability.
 - On **Settings**, opt in to disk usage (fires at 90%, clears below 85%), failed-service and unhealthy-container alerts. The **Overview** shows active alerts and lets you acknowledge an episode. The desktop notification switch is separate and off by default; it requires an existing user session D-Bus notification service. A missing desktop session is shown as unavailable and does not affect monitoring.
 - On **Overview** and **System**, **What changed?** lists new ports, service failures/recoveries, and observed container restarts/health transitions beside CPU and memory history. Nearby events are correlations, not proof of cause. The list links to the relevant module.
 
-All monitoring remains local and unprivileged. Rules, active alert episodes, notification cooldowns and the port baseline are stored in the protected SQLite state. See the [observability design](docs/POST_V1_OBSERVABILITY.md) and [API](docs/API.md). The merged source has local and hosted CI evidence; the Version 1 binary release has not been published.
+All monitoring remains local and unprivileged. Rules, active alert episodes, notification cooldowns and the port baseline are stored in the protected SQLite state. See the [observability design](docs/POST_V1_OBSERVABILITY.md) and [API](docs/API.md). The merged source has local and hosted CI evidence. The Version 1 binary release has not been published.
 
 ## Requirements
 

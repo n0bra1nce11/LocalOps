@@ -1,6 +1,6 @@
-# Post-Version 1 observability increment
+# Version 1 observability increment (original plan title: post-Version 1)
 
-Status: merged on `main` at `1bb2ba4`. Locally verified; the Kali VM session notification service accepted one generic test message through the LocalOps adapter. Visual display was not independently observed. This design extends the accepted Version 1 candidate without changing its management permissions or localhost-only network scope.
+Status: merged on `main` at `1bb2ba4`. Locally verified; the Kali VM session notification service accepted one generic test message through the LocalOps adapter. Visual display was not independently observed. The owner added this increment to Version 1 on 2026-12-28. The previous Console candidate is superseded. Management permissions and localhost-only network scope remain the same.
 
 ## Behavior
 

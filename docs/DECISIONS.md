@@ -1,6 +1,10 @@
 # Architectural decisions
 
-## ADR-021 — Local post-Version 1 observations
+## ADR-022 — Version 1 scope includes observability
+
+On 2026-12-28 the owner confirmed that the merged local port baseline, opt-in alerts/desktop delivery and “What changed?” timeline belong to Version 1. Earlier candidate `39d4948` covered the original ten-module scope and must not be presented as the final Version 1 binary. The release tag and any binary/source bundle must come from a revision containing these features, with matching build inputs and notices. Public repository visibility and publishing a GitHub Release remain separate owner-authorized actions.
+
+## ADR-021 — Local observations (originally planned post-Version 1)
 
 Use one in-process sampler for opt-in disk/service/container alert rules and service/container change detection, plus an independent local procfs port-baseline sampler. Persist only normalized transitions in the protected SQLite event store. Require two successful samples for alert firing/clearing and new-port detection; retain active episodes separately from prunable event history. Desktop notifications use the current unprivileged user session D-Bus `org.freedesktop.Notifications.Notify` interface after explicit opt-in, using a no-autostart bus connection, with generic text and a ten-minute SQLite-persisted cooldown. This keeps detection active without a browser tab and avoids multiple-tab notification duplication. Absent integrations preserve prior state. Docker restart checks inspect at most 64 containers per sample to bound work.
 

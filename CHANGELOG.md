@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 — release candidate (unpublished)
 
 - Added opt-in disk, failed-service and unhealthy-container alerts with persisted active episodes, acknowledgement, hysteresis, two-sample transitions and optional session D-Bus desktop delivery.
 - Added confirmed local listening-port baselines and new-binding detection without network scanning.

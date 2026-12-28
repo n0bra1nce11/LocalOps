@@ -1,16 +1,20 @@
 # Version 1 release validation
 
-A local binary candidate and matching source archive were built from the Console UI commit `39d4948`; their SHA256 values and content inspection are in `TESTING.md`. Both remain unpublished.
+The owner included the merged alerts, local port baseline, and change timeline in Version 1 on 2026-12-28. The previous Console binary/source candidate at `39d4948` predates that scope and is superseded. See `V1_GATE_REVIEW.md` for the current gate matrix and `TESTING.md` for exact test and artifact evidence.
 
-The automated local tests and ten-module source checklist are recorded in `TESTING.md` and `UI_REVIEW.md`. The owner reported the new Console UI passed Orca, and supplied screenshots of successful GitHub Actions runs for `39d4948` and `b90ebcc`. Version 1 engineering acceptance is met; public release publication remains a separate owner decision. Do not run management tests against pre-existing host processes, containers or services.
+## Completed evidence
 
-| Gate | What the project team can do | Help needed from the owner |
-| --- | --- | --- |
-| Real management integration | Completed in the owner-provided disposable Kali VM: a private Docker daemon exercised start/restart/stop on a test-owned container, and the real user systemd manager exercised start/restart/stop on a temporary unit. The fixtures cleaned their targets. | No additional VM access is needed for these two action paths. System-scope service action remains covered by private fixtures and OS authorization checks. |
-| Manual accessibility | Automated axe and keyboard journeys pass on Console commit `39d4948`, including its skip link. The owner reported a successful Orca pass on the new Console UI after the earlier manual checks of sign-in, navigation, a searchable table, light-theme status badges and a confirmation dialog. | No open Version 1 gate. The manual result is owner-reported; no independent assistive-technology certification is claimed. |
-| Controlled performance | A quiet 60-second Kali VM idle run measured 0.067% of one core and 18.24 MiB sampled peak RSS, meeting the initial idle targets. Existing workstation runs cover one/four connected dashboards and cold load; see `BENCHMARKS.md`. | No further environment is needed for the initial targets. A dedicated connected-client budget would need a separate future benchmark. |
-| Kali/Debian distribution | The candidate binary, login, embedded dashboard and unit syntax passed a disposable install smoke in the Kali 2026.4 VM. A Debian 12.15 offline container smoke passed. In a disposable native Debian 13.8 VM, temporary install/login/embedded serving, 11 read-only routes, and a test-owned user-systemd start/restart/stop fixture passed with cleanup. | No additional VM access is needed for the initial Debian target. No persistent service was installed or enabled. |
-| Private CI | The owner supplied screenshots of [run #40](https://github.com/n0bra1nce11/LocalOps/actions/runs/52240793860) at `39d4948` and [run #41](https://github.com/n0bra1nce11/LocalOps/actions/runs/52241170125) at `b90ebcc`, both showing overall Success and a green `verify` job with 83/83 Vitest tests. The workflow's final required step is Playwright E2E and has no `continue-on-error`. | No open Version 1 gate. Detailed per-step hosted logs were not supplied. |
-| Security and licensing | The cross-boundary source review is recorded in `SECURITY_REVIEW.md`; no critical/high issue was identified in its stated scope. The Console UI review found no new raw HTML insertion or dynamic code evaluation; API calls retain same-origin credentials and CSRF on writes. `THIRD_PARTY_NOTICES.txt` and `make check-notices` cover the new pinned local font and runtime dependencies. The new candidate built twice with matching SHA256 and passed archive/content inspection. | The owner selected GPL-3.0-only and confirmed no manually added third-party material outside declared dependencies. Publish the matching source alongside any binary only after separate release authorization. |
+- Ten core modules and controlled management were tested with fixtures and disposable Kali/Debian environments. No pre-existing host process, service or container was changed.
+- The owner reported a successful keyboard and Orca pass on the Console UI. Automated feature-branch browser tests include alert settings, baseline creation, WCAG A/AA scans and keyboard navigation. The merged feature PR and main CI were shown green in owner-provided screenshots.
+- The optional session notification adapter was accepted by the active notification service on a disposable graphical Kali VM. The visual banner itself was not independently observed.
+- GPL-3.0-only is selected. License and dependency notices are part of the packaging workflow.
 
-The owner has selected GPL-3.0-only. `LICENSE` and candidate bundles carry the license text. None of the remaining validation requires weakening the actual host's security controls.
+## Remaining before claiming the expanded Version 1 release is ready
+
+1. Complete the final-diff review; focused Go race tests passed for observability, store, HTTP API and startup. The current tree already passed Go, Vitest 90/90, Playwright 7/7, vet, notices and disposable install.
+2. Build a reproducible Linux candidate and matching source archive from that revision, inspect their contents and record SHA256 hashes. Repeat a disposable install/login/embedded-serving smoke for the new binary.
+3. Complete or explicitly qualify the manual keyboard/Orca pass for the newly added alert, baseline and timeline controls.
+4. Review the final diff for critical/high security findings and record the result.
+5. Before public visibility, resolve the historical `HANDOVER.md` copies in Git history. Public repository visibility and GitHub Release publication each require an explicit owner decision.
+
+No validation requires weakening the actual host's security controls or changing pre-existing system targets.

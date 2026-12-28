@@ -28,6 +28,6 @@ Assets: process and container metadata, local service state, metrics, settings, 
 
 The cross-boundary source assessment and its limits are in `SECURITY_REVIEW.md`. Residual risks include other local users with browser-profile access, privileged Docker group membership, secrets printed into container or service logs, a local service redirecting the browser to the numeric dashboard host, storage failure during an outcome audit write, and Linux permission differences by distribution.
 
-## Post-Version 1 observer boundary
+## Version 1 observer boundary (originally planned post-Version 1)
 
 An authenticated local browser can view recent port, service and container transitions; it cannot trigger a scan or arbitrary notification. Baseline replacement and alert-rule/acknowledgement writes require the same exact Host/Origin/CSRF protections as other local state changes. A hostile local service/container name or mount point must not become executable code or a command; target metadata is length-bounded, control characters are rejected, SQL statements are parameterized and React renders text nodes. The observer uses only the existing unprivileged procfs, systemd and local Docker read permissions. A separate opt-in session D-Bus notification call sends generic text without target identifiers, logs, secrets or command lines. Missing integrations and notification servers are treated as unavailable. Repeated observations, hysteresis and cooldown limit alert noise; active episodes are stored separately from prunable history.

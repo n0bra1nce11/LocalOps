@@ -1,6 +1,6 @@
 # Version 1 implementation plan
 
-The mission specification and `PRD.md` bind product scope. Work is tracked in `PROGRESS.md` and committed in verified increments. Each behavioral increment follows test → observed failure → implementation → passing test → review → commit.
+The mission specification and `PRD.md` bind product scope. On 2026-12-28 the owner included the already merged alert, port-baseline, and timeline features in Version 1. Release verification must now use a candidate containing those features; see `V1_GATE_REVIEW.md`. Work is tracked in `PROGRESS.md` and committed in verified increments. Each behavioral increment follows test → observed failure → implementation → passing test → review → commit.
 
 ## Priority order and acceptance
 

@@ -83,7 +83,7 @@ The owner provided an expendable Kali GNU/Linux 2026.4 VM (kernel `7.2.15+kali-a
 
 Observed backend CPU was **0.067% of one logical core** and sampled peak RSS was **18.24 MiB**. This meets the initial idle targets on this quiet reference VM. It is a single run rather than a worst-case bound. The previous 60-second one/four-browser workstation observations assess connected polling cost; no connected-client CPU target is specified for Version 1. A separate cold authenticated browser render measured 153 ms on the Kali workstation, below the two-second local target. The VM uses the same glibc generation as the build host; older Debian compatibility remains unverified.
 
-## Post-Version 1 observer idle check, 2026-12-28
+## Version 1 observer idle check, 2026-12-28 (originally planned post-Version 1)
 
 A disposable unprivileged LocalOps instance from the observability feature tree was initialized in a temporary mode-0700 state directory on the Kali workstation, bound to a randomly selected loopback port, and left without a dashboard client for 60 seconds. `scripts/benchmark_idle.py` sampled `/proc/<test PID>/stat` and RSS once per second. The instance was terminated and its state directory removed. Port baselines and alert rules were at their default off state; the 30-second service/container change sampler remained active. This was a normally used workstation, not a quiet reference machine.
 

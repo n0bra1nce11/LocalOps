@@ -1,8 +1,8 @@
 # Roadmap
 
-Version 1 acceptance is recorded in `V1_GATE_REVIEW.md`. Public release publication remains a separate owner decision. The following post-Version 1 observability work is merged on `main` at `1bb2ba4`.
+Version 1 includes the core dashboard and the observability work merged on `main` at `1bb2ba4`. The expanded release gates are in `V1_GATE_REVIEW.md`. Public repository visibility and release publication remain separate owner decisions.
 
-## Implemented local observability
+## Version 1 local observability
 
 1. **New listening ports.** An authenticated, explicitly confirmed baseline captures local TCP/UDP listening bindings. The procfs collector flags a new binding after two successful observations, with a clear distinction between non-loopback binding and external reachability. Events are retained with application activity. There is no network scan.
 2. **Opt-in alerts.** Disk usage, failed-service and unhealthy-container rules evaluate in Go even when no dashboard is open. Active episodes and notification cooldowns persist in SQLite. Consecutive observations, disk hysteresis, acknowledgement and a ten-minute cooldown reduce noise. Session D-Bus desktop delivery is separately opt-in and never starts a missing bus. The Ports page flags new bindings; a separate new-port alert rule is a future option.

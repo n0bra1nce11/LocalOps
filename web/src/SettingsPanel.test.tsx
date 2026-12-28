@@ -34,7 +34,7 @@ const view: SettingsView = {
 it("shows application name, dashboard version and execution model", () => {
   render(<SettingsPanel view={view} onSave={vi.fn()} />);
   expect(screen.getByRole("heading", { name: "About LocalOps" })).toBeTruthy();
-  expect(screen.getByText("0.1.0")).toBeTruthy();
+  expect(screen.getByText("1.0.0")).toBeTruthy();
   expect(screen.getByText("Local web dashboard")).toBeTruthy();
 });
 

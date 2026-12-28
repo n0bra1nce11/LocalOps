@@ -15,6 +15,16 @@ LocalOps consolidates local Linux visibility and controlled management for devel
 9. **Activity:** startup, shutdown, module errors, management requests/outcomes, authorization failures and configuration changes, filtered with configurable retention and no secrets.
 10. **Settings:** dark/light theme, collection interval, history retention, preferences, module availability, listening port and app information.
 
+## Version 1 observability extension
+
+The owner confirmed on 2026-12-28 that the merged observability work is part of **Version 1**, superseding the earlier candidate scope.
+
+- **Opt-in alerts:** rules for disk usage above 90% (clear below 85%), failed services and unhealthy containers. Require two successful observations to fire or clear. Persist active episodes, acknowledgements and a ten-minute desktop-notification cooldown. Show active alerts on Overview and rule switches in Settings. Desktop delivery is separately opt-in, sends generic text through an existing unprivileged session D-Bus notification service and fails gracefully when unavailable.
+- **New listening ports:** save or replace a local TCP/UDP binding baseline only after authenticated typed confirmation. Require two successful procfs observations before flagging a new binding on Ports. Do not scan networks or claim that a non-loopback binding proves external reachability.
+- **What changed?:** show bounded, retained port, service and container transitions beside CPU/memory history on Overview and System, with filters and navigation. Timestamp proximity is not proof of causation. Container restart inspection remains bounded.
+
+These features share the existing authentication, localhost, Origin, CSRF, audit, retention and unprivileged execution boundaries. Production mode uses real local data. The release candidate must include them and pass the same security, accessibility, performance, build and source-pairing gates as the original ten modules.
+
 ## Acceptance gates
 
 - Real local data in production; simulated data only in explicit demo/test mode.
