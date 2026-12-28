@@ -1,17 +1,19 @@
 # Roadmap
 
-Version 1 follows `IMPLEMENTATION_PLAN.md` and `PRD.md`. The following are proposed post-Version 1 increments, not committed release dates.
+Version 1 acceptance is recorded in `V1_GATE_REVIEW.md`. Public release publication remains a separate owner decision. The following post-Version 1 observability work is merged on `main` at `1bb2ba4`.
 
-## Active post-Version 1 increment
+## Implemented local observability
 
-The three observability items below are implemented on `feature/observability-11` and undergoing final verification. They are not part of the existing Version 1 release candidate. Alert rules and desktop delivery default off.
+1. **New listening ports.** An authenticated, explicitly confirmed baseline captures local TCP/UDP listening bindings. The procfs collector flags a new binding after two successful observations, with a clear distinction between non-loopback binding and external reachability. Events are retained with application activity. There is no network scan.
+2. **Opt-in alerts.** Disk usage, failed-service and unhealthy-container rules evaluate in Go even when no dashboard is open. Active episodes and notification cooldowns persist in SQLite. Consecutive observations, disk hysteresis, acknowledgement and a ten-minute cooldown reduce noise. Session D-Bus desktop delivery is separately opt-in and never starts a missing bus. The Ports page flags new bindings; a separate new-port alert rule is a future option.
+3. **What changed?** A filtered event list sits beside CPU and memory history on Overview and System. It includes new ports, service state changes, and observed container restarts/health changes, with links to the affected module. Temporal proximity is labeled as correlation, not proof of cause.
 
-## Implementation scope
+Fixture-driven Go tests, Vitest, Playwright, a private fake D-Bus service and a disposable graphical Kali VM notification-service acceptance check cover the increment. The owner-supplied Actions screenshot shows green PR and merged-main runs. See `POST_V1_OBSERVABILITY.md`, `TESTING.md` and `BENCHMARKS.md` for exact evidence and limits.
 
-1. **New listening port detection.** Store an explicitly approved baseline of local listening sockets, keyed by protocol, address family, binding address and port. Compare later local procfs snapshots without scanning the network. Flag a new binding, with special emphasis on wildcard and non-loopback addresses, only after it appears in consecutive samples. Let users review and accept a new baseline. Do not equate a non-loopback binding with confirmed external reachability. Persist bounded transition events for the Activity page. This is the smallest first increment because the local port collector and inventory UI already exist.
-2. **Stateful alerts.** Add opt-in rules for disk usage, failed services, unhealthy containers and new listening ports. Evaluate them in the Go process so dashboard tabs do not create duplicate alerts. Persist pending/firing/resolved state and deduplicate by rule and target. Use consecutive samples, threshold hysteresis, cooldown and acknowledgement to prevent repeated notifications. Show alerts in the dashboard first; add opt-in browser desktop notifications only after a user grants browser permission. A separate session D-Bus notification adapter could serve background user-service mode when a desktop notification service is available. A missing Docker or systemd integration must appear as unavailable, not healthy.
-3. **“What changed?” timeline.** Add bounded, timestamped observations for service failure/recovery, container start/restart or health transitions, and new/accepted ports. Overlay them on CPU and memory history with filters and links to the relevant module. Label temporal proximity as correlation, not proof that an event caused a resource spike. Avoid storing container log text or other unnecessary sensitive data in event records.
+## Later candidates
 
-Each increment needs fixture-driven tests for first-run baselines, flapping, duplicate suppression, restarts, unavailable collectors, retention and permission-denied states. Start with read-only detection; alerts and notifications do not trigger management operations.
+- A new-port alert rule with the same persisted episode and acknowledgement controls.
+- Chart markers aligned to exact sample times and wider container restart coverage beyond the bounded inspection limit.
+- Additional Linux distributions, richer GPU support, and remote access only after a separate security design.
 
-Other later candidates include additional Linux distributions, richer GPU support and remote access with a separate security design. None is part of the accepted Version 1 candidate.
+These are proposals, not release commitments.

@@ -1,6 +1,6 @@
 # Post-Version 1 observability increment
 
-Status: implemented and locally verified on the feature branch; real graphical desktop delivery remains to be checked on a disposable VM. This design extends the accepted Version 1 candidate without changing its management permissions or localhost-only network scope.
+Status: merged on `main` at `1bb2ba4`. Locally verified; the Kali VM session notification service accepted one generic test message through the LocalOps adapter. Visual display was not independently observed. This design extends the accepted Version 1 candidate without changing its management permissions or localhost-only network scope.
 
 ## Behavior
 
