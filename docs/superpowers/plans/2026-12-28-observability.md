@@ -29,10 +29,10 @@
 
 **Files:** `internal/observability/ports.go`, `internal/observability/ports_test.go`, `internal/store/store.go`, `internal/store/store_test.go`.
 
-- [ ] Write fixture tests for normalized TCP/UDP binding keys, two consecutive new observations, duplicate suppression, absent baseline, replacement and collector errors; run them and observe expected failures.
-- [ ] Add protected SQLite baseline and transition tables with migration/retention tests; run store tests and observe expected failures.
-- [ ] Implement only the interfaces exercised by the tests: `Bindings([]ports.Socket) []PortBinding`, `(*PortDetector).Observe([]PortBinding) []PortBinding`, and store baseline/event methods.
-- [ ] Run focused Go tests, full Go suite and race tests; review failure behavior, document and commit.
+- [x] Write fixture tests for normalized TCP/UDP binding keys, two consecutive new observations, duplicate suppression, absent baseline and replacement; run them and observe expected failures. Collector errors are exercised at the worker boundary in Task 2.
+- [x] Add protected SQLite baseline persistence and retained transition event type with migration/retention tests; run store tests and observe expected failures.
+- [x] Implement only the interfaces exercised by the tests: `Bindings([]ports.Socket) []PortBinding`, `(*PortDetector).Observe([]PortBinding) []PortBinding`, and store baseline/event methods.
+- [x] Run focused Go tests, full Go suite and race tests; review failure behavior, document and commit.
 
 ## Task 2 — Background collection and guarded API
 
