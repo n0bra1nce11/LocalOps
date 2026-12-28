@@ -93,14 +93,14 @@ After a verified commit, `make package-candidate` creates a local Linux archive 
 
 ## Project documentation
 
-| Document                                                                             | Purpose                                         |
-| ------------------------------------------------------------------------------------ | ----------------------------------------------- |
-| [Product requirements](docs/PRD.md)                                                  | Version 1 scope and acceptance criteria         |
-| [Architecture](docs/ARCHITECTURE.md) and [decisions](docs/DECISIONS.md)              | Module boundaries and major tradeoffs           |
-| [API](docs/API.md)                                                                   | REST/SSE routes and response behavior           |
-| [Installation](docs/INSTALLATION.md)                                                 | Manual setup, optional user service and removal |
-| [Threat model](docs/THREAT_MODEL.md) and [security review](docs/SECURITY_REVIEW.md)  | Trust boundaries, controls and residual risks   |
-| [Progress](docs/PROGRESS.md), [handover](HANDOVER.md) and [roadmap](docs/ROADMAP.md) | Current state and future work                   |
+| Document                                                                            | Purpose                                         |
+| ----------------------------------------------------------------------------------- | ----------------------------------------------- |
+| [Product requirements](docs/PRD.md)                                                 | Version 1 scope and acceptance criteria         |
+| [Architecture](docs/ARCHITECTURE.md) and [decisions](docs/DECISIONS.md)             | Module boundaries and major tradeoffs           |
+| [API](docs/API.md)                                                                  | REST/SSE routes and response behavior           |
+| [Installation](docs/INSTALLATION.md)                                                | Manual setup, optional user service and removal |
+| [Threat model](docs/THREAT_MODEL.md) and [security review](docs/SECURITY_REVIEW.md) | Trust boundaries, controls and residual risks   |
+| [Progress](docs/PROGRESS.md) and [roadmap](docs/ROADMAP.md)                         | Current state and future work                   |
 
 ## Contributing and license
 
