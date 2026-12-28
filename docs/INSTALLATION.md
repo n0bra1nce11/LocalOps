@@ -1,6 +1,6 @@
 # Installation and removal
 
-Version 1 supports manual and optional systemd user-service execution. Download the Linux archive and its checksum from the GitHub Releases page when published, or build from the tagged source. It runs as the current user and defaults to `127.0.0.1:9876`.
+Version 1 supports manual and optional systemd user-service execution. Download the Linux archive and its checksum from the [v1.0.0 GitHub Release](https://github.com/n0bra1nce11/LocalOps/releases/tag/v1.0.0), or build from the tagged source. It runs as the current user and defaults to `127.0.0.1:9876`.
 
 A committed development tree can produce a local candidate bundle with `make package-candidate`. This writes `dist/localops-<commit>-linux-<arch>.tar.gz` and a neighboring `.sha256` file. To verify a bundle, run `sha256sum -c <archive-name>.tar.gz.sha256` **from the directory containing both files**, then inspect/extract it with `tar -tzf` / `tar -xzf`. The bundle contains the executable, GPL-3.0-only license, third-party notices, this installation guide, the service template and the example config. The packaged executable uses the build host's glibc and should be validated on the destination distribution. A source archive for the same committed revision can be created with `git archive --format=tar --prefix=localops-<commit>-source/ <commit> | gzip -n > dist/localops-<commit>-source.tar.gz`; replace `<commit>` with the candidate revision before running the command. If distributing the binary, make that matching source revision available with it.
 

@@ -4,7 +4,7 @@
 
 LocalOps runs as an unprivileged user and serves a React interface from a single Go executable. It listens on `127.0.0.1:9876` by default, stores history in local SQLite, and needs no cloud account or external telemetry. Optional management actions are disabled until you explicitly allow individual targets.
 
-> **Version 1:** The release scope includes local alerts, port baselines and the change timeline. The source-paired Linux candidate is verified; download the tagged assets from [GitHub Releases](https://github.com/n0bra1nce11/LocalOps/releases) once the release is published. See the [acceptance review](docs/V1_GATE_REVIEW.md).
+> **Version 1:** The release scope includes local alerts, port baselines and the change timeline. The verified Linux binary and matching source are available in the [v1.0.0 GitHub Release](https://github.com/n0bra1nce11/LocalOps/releases/tag/v1.0.0). See the [acceptance review](docs/V1_GATE_REVIEW.md).
 
 ## What it shows
 
@@ -31,7 +31,7 @@ Version 1 also includes three local observability features:
 - On **Settings**, opt in to disk usage (fires at 90%, clears below 85%), failed-service and unhealthy-container alerts. The **Overview** shows active alerts and lets you acknowledge an episode. The desktop notification switch is separate and off by default; it requires an existing user session D-Bus notification service. A missing desktop session is shown as unavailable and does not affect monitoring.
 - On **Overview** and **System**, **What changed?** lists new ports, service failures/recoveries, and observed container restarts/health transitions beside CPU and memory history. Nearby events are correlations, not proof of cause. The list links to the relevant module.
 
-All monitoring remains local and unprivileged. Rules, active alert episodes, notification cooldowns and the port baseline are stored in the protected SQLite state. See the [observability design](docs/POST_V1_OBSERVABILITY.md) and [API](docs/API.md). The merged source has local and hosted CI evidence. The final release candidate and matching source are verified locally.
+All monitoring remains local and unprivileged. Rules, active alert episodes, notification cooldowns and the port baseline are stored in the protected SQLite state. See the [observability design](docs/POST_V1_OBSERVABILITY.md) and [API](docs/API.md). The merged source has local and hosted CI evidence. The tagged binary and matching source are published with SHA256 files.
 
 ## Requirements
 
@@ -97,7 +97,7 @@ make integration-install  # Temporary-home install/login/serving smoke
 
 `make e2e` uses `/usr/bin/chromium` by default; set `LOCALOPS_E2E_CHROMIUM` for another executable. Its test server and state are temporary. Management integration tests use fixtures or disposable environments; do not point them at existing host services, containers or processes. `make integration-docker` is an optional private-namespace Docker fixture with additional system prerequisites.
 
-The expanded Version 1 candidate passed Go tests, Vitest 90/90, Playwright 7/7, disposable installation, focused race and security reviews. Earlier feature and merged-main hosted CI runs were reported successful by the owner; the final release revision needs its own hosted result. A 60-second idle check with alert rules off measured 0.300% of one core and 21.16 MiB sampled peak backend RSS; the cold authenticated dashboard render measured 122 ms locally. These are recorded observations, not guarantees for every machine. See [testing](docs/TESTING.md) and [benchmarks](docs/BENCHMARKS.md) for methods and limits.
+The expanded Version 1 candidate passed Go tests, Vitest 90/90, Playwright 7/7, disposable installation, focused race and security reviews. Earlier feature and merged-main hosted CI runs were reported successful by the owner; the final release commit passed its hosted `verify` job. A 60-second idle check with alert rules off measured 0.300% of one core and 21.16 MiB sampled peak backend RSS; the cold authenticated dashboard render measured 122 ms locally. These are recorded observations, not guarantees for every machine. See [testing](docs/TESTING.md) and [benchmarks](docs/BENCHMARKS.md) for methods and limits.
 
 After a verified commit, `make package-candidate` creates a local Linux archive and checksum under `dist/`. A public binary must be paired with the matching source revision. The source-paired candidate and checksums are recorded in [release validation](docs/RELEASE_VALIDATION.md) and [testing](docs/TESTING.md).
 
